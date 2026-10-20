@@ -18,6 +18,17 @@ class _SignupScreenState extends State<SignupScreen> {
   final confirmPasswordController = TextEditingController();
   bool hidePassword = true;
   bool hideConfirmPassword = true;
+  String selectedRole = 'Citizen';
+  String? selectedDepartment;
+
+  static const departments = <String>[
+    'Water',
+    'Electricity',
+    'Sanitation',
+    'Roads & Infrastructure',
+    'Gas',
+    'Public Safety',
+  ];
 
   @override
   void dispose() {
@@ -37,6 +48,11 @@ class _SignupScreenState extends State<SignupScreen> {
     final email = emailController.text.trim();
     final password = passwordController.text;
     final confirmPassword = confirmPasswordController.text;
+
+    if (selectedRole == 'Worker' && selectedDepartment == null) {
+      _message('Please select your department.');
+      return;
+    }
 
     if (name.isEmpty || email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
       _message('Please fill in all fields.');
@@ -58,7 +74,12 @@ class _SignupScreenState extends State<SignupScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => OtpScreen(email: email, name: name),
+        builder: (_) => OtpScreen(
+          email: email,
+          name: name,
+          role: selectedRole,
+          department: selectedDepartment,
+        ),
       ),
     );
   }
@@ -90,6 +111,53 @@ class _SignupScreenState extends State<SignupScreen> {
               style: TextStyle(color: AppTheme.muted),
             ),
             const SizedBox(height: 26),
+            const Text('I am signing up as', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _RoleOption(
+                    title: 'Citizen',
+                    subtitle: 'Report local issues',
+                    icon: Icons.person_outline_rounded,
+                    selected: selectedRole == 'Citizen',
+                    onTap: () => setState(() {
+                      selectedRole = 'Citizen';
+                      selectedDepartment = null;
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _RoleOption(
+                    title: 'Worker',
+                    subtitle: 'Resolve assigned issues',
+                    icon: Icons.engineering_outlined,
+                    selected: selectedRole == 'Worker',
+                    onTap: () => setState(() => selectedRole = 'Worker'),
+                  ),
+                ),
+              ],
+            ),
+            if (selectedRole == 'Worker') ...[
+              const SizedBox(height: 18),
+              const Text('Select department', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                value: selectedDepartment,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  hintText: 'Choose your department',
+                  prefixIcon: Icon(Icons.apartment_outlined),
+                ),
+                items: departments.map((department) => DropdownMenuItem<String>(
+                  value: department,
+                  child: Text(department),
+                )).toList(),
+                onChanged: (value) => setState(() => selectedDepartment = value),
+              ),
+            ],
+            const SizedBox(height: 20),
             const Text('Full name', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             TextField(
@@ -148,6 +216,62 @@ class _SignupScreenState extends State<SignupScreen> {
               'We will send an email verification code in the connected version of the app.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppTheme.muted, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _RoleOption extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _RoleOption({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.paleMint : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? AppTheme.teal : const Color(0xFFDDE8E5),
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppTheme.teal, size: 25),
+            const SizedBox(height: 8),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink)),
+            const SizedBox(height: 3),
+            Text(subtitle, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+            const SizedBox(height: 7),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Icon(
+                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: selected ? AppTheme.teal : AppTheme.muted,
+                size: 19,
+              ),
             ),
           ],
         ),

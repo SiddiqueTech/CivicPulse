@@ -4,15 +4,20 @@ import '../../theme/app_theme.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
 import '../citizen/citizen_dashboard_screen.dart';
+import 'worker_pending_approval_screen.dart';
 
 class OtpScreen extends StatefulWidget {
   final String email;
   final String name;
+  final String role;
+  final String? department;
 
   const OtpScreen({
     super.key,
     required this.email,
     required this.name,
+    this.role = 'Citizen',
+    this.department,
   });
 
   @override
@@ -32,16 +37,25 @@ class _OtpScreenState extends State<OtpScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _navigateToDashboard() {
+  void _navigateAfterVerification() {
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const CitizenDashboardScreen()),
+      MaterialPageRoute(
+        builder: (_) => widget.role == 'Worker'
+            ? WorkerPendingApprovalScreen(name: widget.name, department: widget.department ?? 'Unselected')
+            : const CitizenDashboardScreen(),
+      ),
       (route) => false,
     );
   }
 
   void _verifyOtp() {
-    _navigateToDashboard();
+    if (otpController.text.trim().length != 6) {
+      _message('Please enter the 6-digit code.');
+      return;
+    }
+    // Demo flow only: real email OTP verification will be connected to the backend later.
+    _navigateAfterVerification();
   }
 
   @override
@@ -110,14 +124,14 @@ class _OtpScreenState extends State<OtpScreen> {
             ),
             const SizedBox(height: 10),
             OutlinedButton(
-              onPressed: _navigateToDashboard,
+              onPressed: _verifyOtp,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppTheme.teal,
                 side: const BorderSide(color: AppTheme.teal),
                 minimumSize: const Size.fromHeight(48),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
               ),
-              child: const Text('Go to Citizen Dashboard', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: const Text('Verify and Continue', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ],
         ),
