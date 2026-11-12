@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+
+import '../theme/app_palette.dart';
 
 class BrandMark extends StatelessWidget {
   final double size;
@@ -8,17 +9,19 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        color: AppTheme.paleMint,
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
         shape: BoxShape.circle,
+        border: Border.all(color: colors.border, width: 1),
       ),
       alignment: Alignment.center,
       child: Icon(
         Icons.location_on_rounded,
-        color: AppTheme.teal,
+        color: colors.primary,
         size: size * 0.55,
       ),
     );

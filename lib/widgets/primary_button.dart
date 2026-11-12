@@ -1,43 +1,57 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+
+import '../theme/app_palette.dart';
 
 class PrimaryButton extends StatelessWidget {
   final String label;
   final VoidCallback onPressed;
-  final bool dark;
+  final bool onBrand;
   final IconData? icon;
 
   const PrimaryButton({
     super.key,
     required this.label,
     required this.onPressed,
-    this.dark = true,
+    this.onBrand = false,
     this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
+
+    // On the fixed deep-teal splash cover the button must stay white. Every
+    // other screen uses the theme-aware primary action colour.
+    final background = onBrand ? colors.surface : colors.primary;
+    final foreground = onBrand ? colors.primary : colors.onPrimary;
+    final side = onBrand ? BorderSide(color: colors.border) : BorderSide.none;
+
     return SizedBox(
       width: double.infinity,
-      height: 48,
+      height: 50,
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: dark ? AppTheme.deepTeal : Colors.white,
-          foregroundColor: dark ? Colors.white : AppTheme.deepTeal,
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: colors.disabled,
+          disabledForegroundColor: colors.disabledText,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: dark ? BorderSide.none : const BorderSide(color: AppTheme.border),
+            borderRadius: BorderRadius.circular(12),
+            side: side,
           ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
             if (icon != null) ...[
-              const SizedBox(width: 7),
-              Icon(icon, size: 17),
+              const SizedBox(width: 8),
+              Icon(icon, size: 18),
             ],
           ],
         ),

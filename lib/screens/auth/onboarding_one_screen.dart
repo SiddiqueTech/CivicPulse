@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_theme.dart';
+
+import '../../theme/app_palette.dart';
 import '../../widgets/brand_logo.dart';
 import '../../widgets/primary_button.dart';
+import '../../widgets/theme_toggle_button.dart';
 import 'onboarding_two_screen.dart';
 
 class OnboardingOneScreen extends StatelessWidget {
@@ -9,54 +11,99 @@ class OnboardingOneScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           child: Column(
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OnboardingTwoScreen())),
-                  child: const Text('Skip', style: TextStyle(color: AppTheme.muted, fontSize: 12)),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  const ThemeToggleButton(),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const OnboardingTwoScreen(),
+                      ),
+                    ),
+                    child: Text(
+                      'Skip',
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 4),
               Container(
                 height: 190,
                 width: double.infinity,
-                decoration: BoxDecoration(color: AppTheme.paleMint, borderRadius: BorderRadius.circular(15)),
+                decoration: BoxDecoration(
+                  color: colors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: colors.border),
+                ),
                 child: Column(
                   children: [
                     const SizedBox(height: 16),
                     const BrandLogo(iconSize: 17, fontSize: 14),
                     const Spacer(),
                     Container(
-                      width: 82, height: 82,
-                      decoration: const BoxDecoration(color: AppTheme.tealLight, shape: BoxShape.circle),
-                      child: const Icon(Icons.location_on_outlined, color: Colors.white, size: 36),
+                      width: 82,
+                      height: 82,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.location_on_outlined,
+                        color: colors.onPrimary,
+                        size: 36,
+                      ),
                     ),
                     const Spacer(),
                   ],
                 ),
               ),
               const SizedBox(height: 18),
-              const Text('Report problems in your community',
+              Text(
+                'Report problems in your community',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 19, height: 1.2, fontWeight: FontWeight.w500, color: AppTheme.ink)),
+                style: TextStyle(
+                  fontSize: 22,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
               const SizedBox(height: 10),
-              const Text('Tell the right department what needs attention in a few clear steps.',
+              Text(
+                'Tell the right department what needs attention in a few clear steps.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10.5, height: 1.45, color: AppTheme.muted)),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.5,
+                  color: colors.textSecondary,
+                ),
+              ),
               const SizedBox(height: 13),
               const _PageDots(active: 0),
               const Spacer(),
               PrimaryButton(
                 label: 'Next',
                 icon: Icons.arrow_forward_rounded,
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OnboardingTwoScreen())),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const OnboardingTwoScreen(),
+                  ),
+                ),
               ),
             ],
           ),
@@ -71,16 +118,22 @@ class _PageDots extends StatelessWidget {
   const _PageDots({required this.active});
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: List.generate(3, (i) => Container(
-      margin: const EdgeInsets.symmetric(horizontal: 3),
-      width: i == active ? 15 : 5,
-      height: 4,
-      decoration: BoxDecoration(
-        color: i == active ? AppTheme.deepTeal : const Color(0xFFC7D6D6),
-        borderRadius: BorderRadius.circular(4),
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(
+        3,
+        (i) => Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          width: i == active ? 15 : 5,
+          height: 4,
+          decoration: BoxDecoration(
+            color: i == active ? colors.primary : colors.borderStrong,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
       ),
-    )),
-  );
+    );
+  }
 }

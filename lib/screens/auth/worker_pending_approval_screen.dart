@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_theme.dart';
+
+import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/theme_toggle_button.dart';
 import 'login_screen.dart';
 
 class WorkerPendingApprovalScreen extends StatelessWidget {
@@ -15,8 +17,11 @@ class WorkerPendingApprovalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9F9),
+      appBar: AppBar(actions: const [ThemeToggleButton()]),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -29,29 +34,44 @@ class WorkerPendingApprovalScreen extends StatelessWidget {
                 Container(
                   width: 86,
                   height: 86,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.paleMint,
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
                     shape: BoxShape.circle,
+                    border: Border.all(color: colors.border),
                   ),
-                  child: const Icon(Icons.hourglass_top_rounded, color: AppTheme.teal, size: 42),
+                  child: Icon(
+                    Icons.hourglass_top_rounded,
+                    color: colors.primary,
+                    size: 42,
+                  ),
                 ),
                 const SizedBox(height: 22),
-                const Text(
+                Text(
                   'Worker Registration Submitted',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTheme.teal),
+                  style: textTheme.headlineSmall?.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: colors.primary,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Text(
                   'Thanks, $name. Your selected department is $department.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppTheme.ink, height: 1.5),
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colors.textPrimary,
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Your worker account is awaiting admin approval. You will be able to access assigned tasks after approval is connected.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppTheme.muted, height: 1.5),
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colors.textSecondary,
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: 28),
                 SizedBox(
@@ -63,12 +83,15 @@ class WorkerPendingApprovalScreen extends StatelessWidget {
                       (route) => false,
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.teal,
-                      foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(50),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    child: const Text('Back to Login', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'Back to Login',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ],

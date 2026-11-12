@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_theme.dart';
+
+import '../../services/user_profile_store.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
+import '../../widgets/theme_toggle_button.dart';
 import 'otp_screen.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -14,6 +17,7 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final nameController = TextEditingController();
   final emailController = TextEditingController();
+  final phoneController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
   bool hidePassword = true;
@@ -34,18 +38,22 @@ class _SignupScreenState extends State<SignupScreen> {
   void dispose() {
     nameController.dispose();
     emailController.dispose();
+    phoneController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
     super.dispose();
   }
 
   void _message(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _continueToOtp() {
     final name = nameController.text.trim();
     final email = emailController.text.trim();
+    final phone = phoneController.text.trim();
     final password = passwordController.text;
     final confirmPassword = confirmPasswordController.text;
 
@@ -54,12 +62,20 @@ class _SignupScreenState extends State<SignupScreen> {
       return;
     }
 
-    if (name.isEmpty || email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
+    if (name.isEmpty ||
+        email.isEmpty ||
+        phone.isEmpty ||
+        password.isEmpty ||
+        confirmPassword.isEmpty) {
       _message('Please fill in all fields.');
       return;
     }
     if (!email.contains('@') || !email.contains('.')) {
       _message('Please enter a valid email address.');
+      return;
+    }
+    if (phone.length < 10) {
+      _message('Please enter a valid phone number.');
       return;
     }
     if (password.length < 6) {
@@ -70,6 +86,14 @@ class _SignupScreenState extends State<SignupScreen> {
       _message('Passwords do not match.');
       return;
     }
+
+    UserProfileStore.instance.updateProfile(
+      name: name,
+      email: email,
+      phone: phone,
+      role: selectedRole,
+      department: selectedRole == 'Worker' ? selectedDepartment : null,
+    );
 
     Navigator.push(
       context,
@@ -86,32 +110,42 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: AppTheme.teal,
-        elevation: 0,
-      ),
+      appBar: AppBar(actions: const [ThemeToggleButton()]),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
           children: [
             const Center(child: BrandMark(size: 62)),
-            const SizedBox(height: 12),
-            const Text(
+            const SizedBox(height: 14),
+            Text(
               'Create Account',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: AppTheme.teal),
+              style: textTheme.headlineMedium?.copyWith(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: colors.primary,
+              ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Join your community with CivicPulse',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.muted),
+              style: textTheme.bodyMedium?.copyWith(
+                color: colors.textSecondary,
+              ),
             ),
             const SizedBox(height: 26),
-            const Text('I am signing up as', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              'I am signing up as',
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -127,95 +161,150 @@ class _SignupScreenState extends State<SignupScreen> {
                     }),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _RoleOption(
                     title: 'Worker',
-                    subtitle: 'Resolve assigned issues',
+                    subtitle: 'Resolve tasks',
                     icon: Icons.engineering_outlined,
                     selected: selectedRole == 'Worker',
                     onTap: () => setState(() => selectedRole = 'Worker'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _RoleOption(
+                    title: 'Admin',
+                    subtitle: 'Manage portal',
+                    icon: Icons.admin_panel_settings_outlined,
+                    selected: selectedRole == 'Admin',
+                    onTap: () => setState(() {
+                      selectedRole = 'Admin';
+                      selectedDepartment = null;
+                    }),
                   ),
                 ),
               ],
             ),
             if (selectedRole == 'Worker') ...[
               const SizedBox(height: 18),
-              const Text('Select department', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                'Select department',
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: selectedDepartment,
+                initialValue: selectedDepartment,
                 isExpanded: true,
                 decoration: const InputDecoration(
                   hintText: 'Choose your department',
                   prefixIcon: Icon(Icons.apartment_outlined),
                 ),
-                items: departments.map((department) => DropdownMenuItem<String>(
-                  value: department,
-                  child: Text(department),
-                )).toList(),
-                onChanged: (value) => setState(() => selectedDepartment = value),
+                items: departments
+                    .map(
+                      (department) => DropdownMenuItem<String>(
+                        value: department,
+                        child: Text(department),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) =>
+                    setState(() => selectedDepartment = value),
               ),
             ],
             const SizedBox(height: 20),
-            const Text('Full name', style: TextStyle(fontWeight: FontWeight.w700)),
+            _FieldLabel('Full name'),
             const SizedBox(height: 8),
             TextField(
               controller: nameController,
               textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 hintText: 'Enter your full name',
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Email address', style: TextStyle(fontWeight: FontWeight.w700)),
+            _FieldLabel('Email address'),
             const SizedBox(height: 8),
             TextField(
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 hintText: 'Enter your email',
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Password', style: TextStyle(fontWeight: FontWeight.w700)),
+            _FieldLabel('Phone Number'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                hintText: 'Enter your phone number',
+                prefixIcon: Icon(Icons.phone_outlined),
+              ),
+            ),
+            const SizedBox(height: 16),
+            _FieldLabel('Password'),
             const SizedBox(height: 8),
             TextField(
               controller: passwordController,
               obscureText: hidePassword,
+              textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 hintText: 'Create a password (min. 6 characters)',
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  icon: Icon(hidePassword ? Icons.visibility_off : Icons.visibility),
+                  tooltip: hidePassword ? 'Show password' : 'Hide password',
+                  icon: Icon(
+                    hidePassword ? Icons.visibility_off : Icons.visibility,
+                  ),
                   onPressed: () => setState(() => hidePassword = !hidePassword),
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Confirm password', style: TextStyle(fontWeight: FontWeight.w700)),
+            _FieldLabel('Confirm password'),
             const SizedBox(height: 8),
             TextField(
               controller: confirmPasswordController,
               obscureText: hideConfirmPassword,
+              textInputAction: TextInputAction.done,
               decoration: InputDecoration(
                 hintText: 'Enter password again',
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  icon: Icon(hideConfirmPassword ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => setState(() => hideConfirmPassword = !hideConfirmPassword),
+                  tooltip: hideConfirmPassword
+                      ? 'Show password'
+                      : 'Hide password',
+                  icon: Icon(
+                    hideConfirmPassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
+                  ),
+                  onPressed: () => setState(
+                    () => hideConfirmPassword = !hideConfirmPassword,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 24),
             PrimaryButton(label: 'Sign Up', onPressed: _continueToOtp),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'We will send an email verification code in the connected version of the app.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.muted, fontSize: 12),
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.textSecondary,
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -224,6 +313,23 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 }
 
+class _FieldLabel extends StatelessWidget {
+  final String text;
+
+  const _FieldLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: colors.textPrimary,
+      ),
+    );
+  }
+}
 
 class _RoleOption extends StatelessWidget {
   final String title;
@@ -242,38 +348,55 @@ class _RoleOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.paleMint : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppTheme.teal : const Color(0xFFDDE8E5),
-            width: selected ? 1.6 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: AppTheme.teal, size: 25),
-            const SizedBox(height: 8),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink)),
-            const SizedBox(height: 3),
-            Text(subtitle, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
-            const SizedBox(height: 7),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? AppTheme.teal : AppTheme.muted,
-                size: 19,
-              ),
+    final colors = context.palette;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$title. $subtitle',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          decoration: BoxDecoration(
+            color: selected ? colors.primaryContainer : colors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? colors.primary : colors.borderStrong,
+              width: selected ? 1.6 : 1,
             ),
-          ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: colors.primary, size: 25),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
+              ),
+              const SizedBox(height: 7),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Icon(
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: selected ? colors.primary : colors.textMuted,
+                  size: 19,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
