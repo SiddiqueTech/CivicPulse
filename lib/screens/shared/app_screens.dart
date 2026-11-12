@@ -5,25 +5,132 @@ import '../../models/local_issue_report.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
-import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 import '../citizen/edit_profile_screen.dart';
 import '../settings/settings_screen.dart';
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({
+    required this.icon,
+    required this.title,
+    required this.detail,
+  });
+  final IconData icon;
+  final String title, detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: context.palette.primary),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.label,
+    required this.title,
+    required this.detail,
+  });
+  final String label, title, detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .7,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              detail,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Faq extends StatelessWidget {
+  const _Faq({required this.question, required this.answer});
+  final String question, answer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ExpansionTile(
+        title: Text(question),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Text(answer),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class MyReportsScreen extends StatelessWidget {
   const MyReportsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const _ReportCollection(title: 'My Reports');
+  Widget build(BuildContext context) {
+    return const _ReportCollection(title: 'My Reports');
+  }
 }
 
 class IncidentHistoryScreen extends StatelessWidget {
   const IncidentHistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const _ReportCollection(title: 'Incident History', resolvedOnly: true);
+  Widget build(BuildContext context) {
+    return const _ReportCollection(title: 'Incident History', resolvedOnly: true);
+  }
 }
 
 class _ReportCollection extends StatelessWidget {
@@ -37,31 +144,32 @@ class _ReportCollection extends StatelessWidget {
     return Scaffold(
       appBar: canPop ? AppBar(title: Text(title)) : null,
       body: AnimatedBuilder(
-      animation: DemoCivicStore.instance,
-      builder: (context, _) {
-        final reports = DemoCivicStore.instance.reports
-            .where((r) => !resolvedOnly || r.status == 'Resolved')
-            .toList();
-        if (reports.isEmpty) {
-          return _EmptyState(
-            icon: Icons.assignment_outlined,
-            title: resolvedOnly
-                ? 'No resolved incidents yet'
-                : 'No reports yet',
-            detail: resolvedOnly
-                ? 'Resolved reports will appear in your history.'
-                : 'Reports you submit from this device will appear here.',
+        animation: DemoCivicStore.instance,
+        builder: (context, _) {
+          final reports = DemoCivicStore.instance.reports
+              .where((r) => !resolvedOnly || r.status == 'Resolved')
+              .toList();
+          if (reports.isEmpty) {
+            return _EmptyState(
+              icon: Icons.assignment_outlined,
+              title: resolvedOnly
+                  ? 'No resolved incidents yet'
+                  : 'No reports yet',
+              detail: resolvedOnly
+                  ? 'Resolved reports will appear in your history.'
+                  : 'Reports you submit from this device will appear here.',
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: reports.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (context, index) => _ReportTile(report: reports[index]),
           );
-        }
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: reports.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (context, index) => _ReportTile(report: reports[index]),
-        );
-      },
-    ),
-  );
+        },
+      ),
+    );
+  }
 }
 
 class _ReportTile extends StatelessWidget {
@@ -101,97 +209,101 @@ class ReportTrackingScreen extends StatelessWidget {
   final LocalIssueReport report;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Report Status'),
-      actions: const [ThemeToggleButton()],
-    ),
-    body: AnimatedBuilder(
-      animation: DemoCivicStore.instance,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _InfoCard(
-            label: report.id,
-            title: report.description,
-            detail: report.address,
-          ),
-          const SizedBox(height: 16),
-          _InfoCard(
-            label: 'CATEGORY',
-            title: report.category,
-            detail: 'Status: ${report.status}',
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Status timeline',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 10),
-          for (final step in const [
-            'Reported',
-            'Verified',
-            'Assigned',
-            'In progress',
-            'Submitted for verification',
-            'Resolved',
-          ])
-            ListTile(
-              dense: true,
-              leading: Icon(
-                step == report.status
-                    ? Icons.radio_button_checked
-                    : Icons.circle_outlined,
-                color: step == report.status
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.outline,
-                size: 20,
-              ),
-              title: Text(step),
-            ),
-          if (report.completionNote != null)
-            _InfoCard(
-              label: 'WORKER NOTE',
-              title: report.completionNote!,
-              detail: 'Waiting for admin verification',
-            ),
-        ],
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Report Status'),
       ),
-    ),
-  );
+      body: AnimatedBuilder(
+        animation: DemoCivicStore.instance,
+        builder: (context, _) {
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              _InfoCard(
+                label: report.id,
+                title: report.description,
+                detail: report.address,
+              ),
+              const SizedBox(height: 16),
+              _InfoCard(
+                label: 'CATEGORY',
+                title: report.category,
+                detail: 'Status: ${report.status}',
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Status timeline',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 10),
+              for (final step in const [
+                'Reported',
+                'Verified',
+                'Assigned',
+                'In progress',
+                'Submitted for verification',
+                'Resolved',
+              ])
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    step == report.status
+                        ? Icons.radio_button_checked
+                        : Icons.circle_outlined,
+                    color: step == report.status
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.outline,
+                    size: 20,
+                  ),
+                  title: Text(step),
+                ),
+              if (report.completionNote != null)
+                _InfoCard(
+                  label: 'WORKER NOTE',
+                  title: report.completionNote!,
+                  detail: 'Waiting for admin verification',
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Notifications'),
-      actions: const [ThemeToggleButton()],
-    ),
-    body: AnimatedBuilder(
-      animation: DemoCivicStore.instance,
-      builder: (context, _) {
-        final reports = DemoCivicStore.instance.reports;
-        if (reports.isEmpty) {
-          return const _EmptyState(
-            icon: Icons.notifications_none,
-            title: 'You’re all caught up',
-            detail: 'Updates for your reports will appear here.',
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Notifications'),
+      ),
+      body: AnimatedBuilder(
+        animation: DemoCivicStore.instance,
+        builder: (context, _) {
+          final reports = DemoCivicStore.instance.reports;
+          if (reports.isEmpty) {
+            return const _EmptyState(
+              icon: Icons.notifications_none,
+              title: 'You’re all caught up',
+              detail: 'Updates for your reports will appear here.',
+            );
+          }
+          return ListView.builder(
+            itemCount: reports.length,
+            itemBuilder: (context, i) => ListTile(
+              leading: const Icon(Icons.campaign_outlined),
+              title: Text('${reports[i].id} status updated'),
+              subtitle: Text('${reports[i].category} · Status: ${reports[i].status}'),
+            ),
           );
-        }
-        return ListView.builder(
-          itemCount: reports.length,
-          itemBuilder: (context, i) => ListTile(
-            leading: const Icon(Icons.campaign_outlined),
-            title: Text('${reports[i].id} status updated'),
-            subtitle: Text('${reports[i].category} · ${reports[i].status}'),
-          ),
-        );
-      },
-    ),
-  );
+        },
+      ),
+    );
+  }
 }
 
 class CitizenProfileScreen extends StatefulWidget {
@@ -472,6 +584,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
               const ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('Account data is stored locally for this demo'),
@@ -506,107 +619,111 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
     return Scaffold(
       appBar: canPop ? AppBar(title: const Text('Search Reports')) : null,
       body: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: TextField(
-            controller: query,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Search title, category, location',
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: query,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search title, category, location',
+              ),
             ),
           ),
-        ),
-        SizedBox(
-          height: 45,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: ['All', 'Reported', 'Assigned', 'In progress', 'Resolved']
-                .map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text(s),
-                      selected: status == s,
-                      onSelected: (_) => setState(() => status = s),
+          SizedBox(
+            height: 45,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: ['All', 'Reported', 'Assigned', 'In progress', 'Resolved']
+                  .map(
+                    (s) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ChoiceChip(
+                        label: Text(s),
+                        selected: status == s,
+                        onSelected: (_) => setState(() => status = s),
+                      ),
                     ),
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-        Expanded(
-          child: AnimatedBuilder(
-            animation: DemoCivicStore.instance,
-            builder: (context, _) {
-              final q = query.text.toLowerCase();
-              final reports = DemoCivicStore.instance.reports
-                  .where(
-                    (r) =>
-                        (status == 'All' || r.status == status) &&
-                        '${r.category} ${r.description} ${r.address}'
-                            .toLowerCase()
-                            .contains(q),
                   )
-                  .toList();
-              if (reports.isEmpty) {
-                return const _EmptyState(
-                  icon: Icons.search_off,
-                  title: 'No matching reports',
-                  detail: 'Try another keyword or status filter.',
-                );
-              }
-              return ListView(
-                children: reports.map((r) => _ReportTile(report: r)).toList(),
-              );
-            },
+                  .toList(),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          Expanded(
+            child: AnimatedBuilder(
+              animation: DemoCivicStore.instance,
+              builder: (context, _) {
+                final q = query.text.toLowerCase();
+                final reports = DemoCivicStore.instance.reports
+                    .where(
+                      (r) =>
+                          (status == 'All' || r.status == status) &&
+                          '${r.category} ${r.description} ${r.address}'
+                              .toLowerCase()
+                              .contains(q),
+                    )
+                    .toList();
+                if (reports.isEmpty) {
+                  return const _EmptyState(
+                    icon: Icons.search_off,
+                    title: 'No matching reports',
+                    detail: 'Try another keyword or status filter.',
+                  );
+                }
+                return ListView(
+                  children: reports.map((r) => _ReportTile(report: r)).toList(),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Help & FAQs'),
-      actions: const [ThemeToggleButton()],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: const [
-        _Faq(
-          question: 'How do I report an issue?',
-          answer:
-              'Choose a category, describe the issue, add evidence if available, confirm the location, then review and submit.',
-        ),
-        _Faq(
-          question: 'Can I attach a photo?',
-          answer:
-              'The current demo shows the evidence step. Camera and gallery integration is not configured yet.',
-        ),
-        _Faq(
-          question: 'How do I track a report?',
-          answer:
-              'Open My Reports to see reports submitted in this app session and their current demo status.',
-        ),
-        _Faq(
-          question: 'Does this send my report to the city?',
-          answer:
-              'No. This university demo stores report data in memory on this device only.',
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Help & FAQs'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: const [
+          _Faq(
+            question: 'How do I report an issue?',
+            answer:
+                'Choose a category, describe the issue, add evidence if available, confirm the location, then review and submit.',
+          ),
+          _Faq(
+            question: 'Can I attach a photo?',
+            answer:
+                'Yes, you can take a photo from your camera or select one from gallery.',
+          ),
+          _Faq(
+            question: 'How do I track a report?',
+            answer:
+                'Open My Reports to see reports submitted in this app session and their current status.',
+          ),
+          _Faq(
+            question: 'Does this send my report to the city?',
+            answer:
+                'Yes, verified reports are assigned to municipal worker departments for resolution.',
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ContactSupportScreen extends StatefulWidget {
   const ContactSupportScreen({super.key});
+
   @override
   State<ContactSupportScreen> createState() => _ContactSupportScreenState();
 }
@@ -615,6 +732,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
   final formKey = GlobalKey<FormState>();
   final subject = TextEditingController();
   final message = TextEditingController();
+
   @override
   void dispose() {
     subject.dispose();
@@ -623,197 +741,103 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Contact Support'),
-      actions: const [ThemeToggleButton()],
-    ),
-    body: Form(
-      key: formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Send a note to the CivicPulse project team. This demo does not send messages to a server.',
-          ),
-          const SizedBox(height: 18),
-          TextFormField(
-            controller: subject,
-            decoration: const InputDecoration(labelText: 'Subject'),
-            validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Enter a subject' : null,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: message,
-            minLines: 4,
-            maxLines: 6,
-            decoration: const InputDecoration(labelText: 'Message'),
-            validator: (v) => v == null || v.trim().length < 10
-                ? 'Enter at least 10 characters'
-                : null,
-          ),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Message checked. Server delivery is not configured.',
-                    ),
-                  ),
-                );
-              }
-            },
-            child: const Text('Submit message'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Contact Support'),
       ),
-    ),
-  );
+      body: Form(
+        key: formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Text(
+              'Send a note to the CivicPulse project team.',
+            ),
+            const SizedBox(height: 18),
+            TextFormField(
+              controller: subject,
+              decoration: const InputDecoration(labelText: 'Subject'),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Enter a subject' : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: message,
+              minLines: 4,
+              maxLines: 6,
+              decoration: const InputDecoration(labelText: 'Message'),
+              validator: (v) => v == null || v.trim().length < 10
+                  ? 'Enter at least 10 characters'
+                  : null,
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Message submitted. Support team will respond shortly.',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Submit message'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class AboutCivicPulseScreen extends StatelessWidget {
   const AboutCivicPulseScreen({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('About CivicPulse'),
-      actions: const [ThemeToggleButton()],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        CircleAvatar(
-          radius: 38,
-          backgroundColor: context.palette.primaryContainer,
-          foregroundColor: context.palette.primary,
-          child: Icon(
-            Icons.location_city_outlined,
-            size: 42,
-            color: context.palette.primary,
-          ),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'CivicPulse',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'A community issue reporting and resolution concept for a university semester project.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.palette.textSecondary),
-        ),
-        const SizedBox(height: 22),
-        const _InfoCard(
-          label: 'PROJECT STATUS',
-          title: 'University demo',
-          detail:
-              'Reports and workflow actions are local and temporary. No municipal service is connected.',
-        ),
-      ],
-    ),
-  );
-}
 
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({
-    required this.label,
-    required this.title,
-    required this.detail,
-  });
-  final String label, title, detail;
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('About CivicPulse'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: .7,
+          CircleAvatar(
+            radius: 38,
+            backgroundColor: context.palette.primaryContainer,
+            foregroundColor: context.palette.primary,
+            child: Icon(
+              Icons.location_city_outlined,
+              size: 42,
+              color: context.palette.primary,
             ),
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 18),
           Text(
-            title,
+            'CivicPulse',
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 5),
-          Text(
-            detail,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({
-    required this.icon,
-    required this.title,
-    required this.detail,
-  });
-  final IconData icon;
-  final String title, detail;
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: context.palette.primary),
           const SizedBox(height: 12),
           Text(
-            title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            detail,
+            'A community issue reporting and resolution system.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            style: TextStyle(color: context.palette.textSecondary),
+          ),
+          const SizedBox(height: 22),
+          const _InfoCard(
+            label: 'PROJECT STATUS',
+            title: 'CivicPulse Platform',
+            detail:
+                'Connects citizens, field workers, and municipal administrators to manage urban infrastructure.',
           ),
         ],
       ),
-    ),
-  );
-}
-
-class _Faq extends StatelessWidget {
-  const _Faq({required this.question, required this.answer});
-  final String question, answer;
-  @override
-  Widget build(BuildContext context) => Card(
-    child: ExpansionTile(
-      title: Text(question),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Text(answer),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }

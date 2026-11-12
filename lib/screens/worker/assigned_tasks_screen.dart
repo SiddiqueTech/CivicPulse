@@ -37,7 +37,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Assigned Tasks'),
-        actions: const [ThemeToggleButton()],
+
       ),
       body: AnimatedBuilder(
         animation: DemoCivicStore.instance,

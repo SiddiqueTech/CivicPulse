@@ -250,7 +250,6 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
       ),
     );
   }
-  }
 }
 
 class _Step extends StatelessWidget {

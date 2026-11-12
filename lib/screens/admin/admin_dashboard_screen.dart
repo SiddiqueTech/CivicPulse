@@ -6,6 +6,8 @@ import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
+import '../shared/app_screens.dart';
+import '../settings/settings_screen.dart';
 import 'all_reported_incidents_screen.dart';
 import 'admin_profile_screen.dart';
 import 'analytics_screen.dart';
@@ -97,7 +99,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 title: const Text('Worker Management'),
                 onTap: () {
                   Navigator.pop(context);
-                  setState(() => _selectedIndex = 2);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const WorkerManagementScreen(),
+                    ),
+                  );
                 },
               ),
               ListTile(
@@ -121,7 +128,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 title: const Text('Admin Profile'),
                 onTap: () {
                   Navigator.pop(context);
-                  setState(() => _selectedIndex = 3);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AdminProfileScreen(),
+                    ),
+                  );
                 },
               ),
               const Divider(),
@@ -160,9 +172,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       body: AnimatedBuilder(
         animation: DemoCivicStore.instance,
         builder: (context, _) {
-          if (_selectedIndex == 1) return const AllReportedIncidentsScreen();
-          if (_selectedIndex == 2) return const WorkerManagementScreen();
-          if (_selectedIndex == 3) return const AdminProfileScreen();
+          if (_selectedIndex == 1) {
+            return const AllReportedIncidentsScreen();
+          }
+
+          if (_selectedIndex == 2) {
+            return const AdminProfileScreen();
+          }
 
           final store = DemoCivicStore.instance;
 
@@ -524,36 +540,40 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(height: 6),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: context.palette.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 2),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                color: context.palette.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _RecentReportTile extends StatelessWidget {

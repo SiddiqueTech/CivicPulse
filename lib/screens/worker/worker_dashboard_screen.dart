@@ -1,3 +1,4 @@
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -9,15 +10,12 @@ import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 import '../shared/app_screens.dart';
+import '../settings/settings_screen.dart';
 import 'assigned_tasks_screen.dart';
 import 'worker_profile_screen.dart';
 import 'worker_task_details_screen.dart';
 
 /// Professional Worker Dashboard.
-///
-/// Shows the logged-in worker's name, profile picture, department, task
-/// statistics, recent assigned tasks, and quick actions. Statistics are
-/// computed from the live [DemoCivicStore] data — no hard-coded numbers.
 class WorkerDashboardScreen extends StatefulWidget {
   const WorkerDashboardScreen({super.key});
 
@@ -37,12 +35,12 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
       return _UnauthorizedScreen(
         role: 'Worker',
         message:
-            'Your worker account is awaiting admin approval. You will be able '
+        'Your worker account is awaiting admin approval. You will be able '
             'to access assigned tasks after approval.',
         onBack: () => Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const LoginScreen()),
-          (route) => false,
+              (route) => false,
         ),
       );
     }
@@ -67,14 +65,21 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
           child: Column(
             children: [
               UserAccountsDrawerHeader(
-                accountName: Text(profile.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                accountEmail: Text('${profile.email}\nDept: ${profile.department ?? 'Unassigned'}'),
+                accountName: Text(
+                  profile.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                accountEmail: Text(
+                  '${profile.email}\nDept: ${profile.department ?? 'Unassigned'}',
+                ),
                 currentAccountPicture: CircleAvatar(
                   backgroundImage: profile.imageBytes != null
                       ? MemoryImage(profile.imageBytes!)
                       : const AssetImage('assets/profile.jpg'),
                 ),
-                decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.dashboard_outlined),
@@ -106,12 +111,20 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                 title: const Text('Settings'),
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SettingsScreen(),
+                    ),
+                  );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.logout, color: Colors.red),
-                title: const Text('Logout', style: TextStyle(color: Colors.red)),
+                title: const Text(
+                  'Logout',
+                  style: TextStyle(color: Colors.red),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   UserProfileStore.instance.updateProfile(
@@ -124,8 +137,10 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                   );
                   Navigator.pushAndRemoveUntil(
                     context,
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    (route) => false,
+                    MaterialPageRoute(
+                      builder: (_) => const LoginScreen(),
+                    ),
+                        (route) => false,
                   );
                 },
               ),
@@ -136,25 +151,37 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
       body: AnimatedBuilder(
         animation: DemoCivicStore.instance,
         builder: (context, _) {
-          if (_selectedIndex == 1) return const AssignedTasksScreen();
-          if (_selectedIndex == 2) return const WorkerProfileScreen();
+          if (_selectedIndex == 1) {
+            return const AssignedTasksScreen();
+          }
+
+          if (_selectedIndex == 2) {
+            return const WorkerProfileScreen();
+          }
 
           final store = DemoCivicStore.instance;
           final dept = profile.department;
+
           final allTasks = dept == null || dept.isEmpty
               ? store.reports
               : store.tasksForDepartment(dept);
 
-          final assigned = allTasks.where((r) => r.status == 'Assigned').length;
+          final assigned =
+              allTasks.where((r) => r.status == 'Assigned').length;
+
           final inProgress =
               allTasks.where((r) => r.status == 'In progress').length;
-          final completed =
-              allTasks.where((r) => r.status == 'Submitted for verification').length;
-          final resolved = allTasks.where((r) => r.status == 'Resolved').length;
+
+          final completed = allTasks
+              .where((r) => r.status == 'Submitted for verification')
+              .length;
+
+          final resolved =
+              allTasks.where((r) => r.status == 'Resolved').length;
 
           final recentTasks = allTasks
               .where((r) =>
-                  r.status != 'Resolved' && r.status != 'Rejected')
+          r.status != 'Resolved' && r.status != 'Rejected')
               .take(4)
               .toList();
 
@@ -170,9 +197,9 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
               Text(
                 'Task Overview',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: context.palette.textPrimary,
+                ),
               ),
               const SizedBox(height: 12),
               GridView.count(
@@ -181,7 +208,7 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: 1.75,
+                childAspectRatio: 1.5,
                 children: [
                   _StatCard(
                     value: '${store.totalReports}',
@@ -222,9 +249,9 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                     child: Text(
                       'Recent Assigned Tasks',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: context.palette.textPrimary,
-                          ),
+                        fontWeight: FontWeight.w800,
+                        color: context.palette.textPrimary,
+                      ),
                     ),
                   ),
                   TextButton(
@@ -244,20 +271,22 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                   icon: Icons.task_alt,
                   title: 'No assigned tasks',
                   detail:
-                      'Verified reports assigned to your department will appear here.',
+                  'Verified reports assigned to your department will appear here.',
                   color: context.palette.primary,
                 )
               else
                 Column(
-                  children: recentTasks.map((r) => _RecentTaskCard(report: r)).toList(),
+                  children: recentTasks
+                      .map((r) => _RecentTaskCard(report: r))
+                      .toList(),
                 ),
               const SizedBox(height: 22),
               Text(
                 'Quick Actions',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: context.palette.textPrimary,
+                ),
               ),
               const SizedBox(height: 12),
               Row(
@@ -334,6 +363,7 @@ class _UnauthorizedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Scaffold(
       appBar: AppBar(
         title: Text('$role Access'),
@@ -351,9 +381,9 @@ class _UnauthorizedScreen extends StatelessWidget {
                 '$role access not authorized',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -393,6 +423,7 @@ class _WelcomeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.palette;
     final firstName = name.split(' ').first;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -414,9 +445,9 @@ class _WelcomeCard extends StatelessWidget {
                   Text(
                     'Good day, $firstName',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: colors.textPrimary,
-                        ),
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -460,36 +491,38 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(height: 6),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: context.palette.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              color: context.palette.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _RecentTaskCard extends StatelessWidget {
@@ -500,12 +533,17 @@ class _RecentTaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: colors.primaryContainer,
-          child: Icon(Icons.report_outlined, color: colors.primary, size: 20),
+          child: Icon(
+            Icons.report_outlined,
+            color: colors.primary,
+            size: 20,
+          ),
         ),
         title: Text(
           report.description,
@@ -522,13 +560,17 @@ class _RecentTaskCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 4,
+              ),
               decoration: BoxDecoration(
                 color: _statusColor(context, report.status)
                     .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: _statusColor(context, report.status).withValues(alpha: 0.4),
+                  color: _statusColor(context, report.status)
+                      .withValues(alpha: 0.4),
                   width: 1,
                 ),
               ),
@@ -585,30 +627,30 @@ class _ActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: color, size: 28),
-                const SizedBox(height: 10),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: context.palette.textPrimary,
-                  ),
-                ),
-              ],
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 28),
+            const SizedBox(height: 10),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: context.palette.textPrimary,
+              ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _EmptyStateCard extends StatelessWidget {
@@ -626,28 +668,28 @@ class _EmptyStateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 44, color: color),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                detail,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.palette.textSecondary),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 44, color: color),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 6),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
 }

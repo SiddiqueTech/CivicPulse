@@ -60,7 +60,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             icon: AnimatedIcons.menu_close,
             progress: _drawerController,
           ),
-          onPressed: _toggleDrawer, 
+          onPressed: _toggleDrawer,
         ),
         title: const Text('CivicPulse'),
         actions: [
@@ -99,7 +99,9 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
               return GestureDetector(
                 onTap: _toggleDrawer,
                 child: Container(
-                  color: Colors.black.withValues(alpha: 0.3 * _drawerController.value),
+                  color: Colors.black.withValues(
+                    alpha: 0.3 * _drawerController.value,
+                  ),
                 ),
               );
             },
@@ -143,13 +145,15 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                               AnimatedBuilder(
                                 animation: UserProfileStore.instance,
                                 builder: (context, _) {
-                                  final profile = UserProfileStore.instance.profile;
+                                  final profile =
+                                      UserProfileStore.instance.profile;
                                   final email = profile.email.isEmpty
                                       ? 'Add Email'
                                       : profile.email;
                                   final phone = profile.phone.isEmpty
                                       ? 'Add Phone Number'
                                       : profile.phone;
+
                                   return InkWell(
                                     onTap: () {
                                       setState(() => selectedTab = 3);
@@ -172,21 +176,21 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                         ),
                                       ),
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                         children: [
                                           CircleAvatar(
                                             radius: 32,
                                             backgroundColor: scheme.primary,
-                                            backgroundImage: profile.imageBytes != null
-                                                ? MemoryImage(profile.imageBytes!)
-                                                : null,
-                                            child: profile.imageBytes == null
-                                                ? Icon(
-                                                    Icons.person,
-                                                    size: 34,
-                                                    color: scheme.onPrimary,
-                                                  )
-                                                : null,
+                                            backgroundImage:
+                                            profile.imageBytes != null
+                                                ? MemoryImage(
+                                              profile.imageBytes!,
+                                            )
+                                                : const AssetImage(
+                                              'assets/profile.jpg',
+                                            ),
+                                            child: null,
                                           ),
                                           const SizedBox(height: 12),
                                           Text(
@@ -341,17 +345,21 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       case 3:
         return const CitizenProfileScreen();
     }
+
     return AnimatedBuilder(
       animation: DemoCivicStore.instance,
       builder: (context, _) {
         final reports = DemoCivicStore.instance.reports;
         final totalReports = reports.length;
         final pending = reports.where(
-          (r) => r.status == 'Reported' || r.status == 'Verified',
+              (r) => r.status == 'Reported' || r.status == 'Verified',
         ).length;
-        final inProgress = reports.where((r) => r.status == 'In progress').length;
-        final resolved = reports.where((r) => r.status == 'Resolved').length;
+        final inProgress =
+            reports.where((r) => r.status == 'In progress').length;
+        final resolved =
+            reports.where((r) => r.status == 'Resolved').length;
         final profile = UserProfileStore.instance.profile;
+
         return ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
           children: [
@@ -365,7 +373,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                 icon: const Icon(Icons.add_circle_outline, size: 20),
                 label: const Text(
                   'Report a Community Issue',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: scheme.primary,
@@ -381,15 +392,16 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             Text(
               'Your Impact',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onSurface,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
             ),
             const SizedBox(height: 12),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate:
+              const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -423,6 +435,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                     color: Colors.green,
                   ),
                 ];
+
                 return Card(
                   elevation: 1,
                   shadowColor: Colors.black.withValues(alpha: 0.05),
@@ -496,49 +509,49 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                   .take(3)
                   .map(
                     (report) => Card(
-                      elevation: 1,
-                      shadowColor: Colors.black.withValues(alpha: 0.05),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(color: context.palette.border),
-                      ),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: scheme.primaryContainer,
-                          foregroundColor: scheme.primary,
-                          child: Icon(
-                            Icons.report_outlined,
-                            color: scheme.primary,
-                          ),
-                        ),
-                        title: Text(
-                          report.description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: scheme.onSurface),
-                        ),
-                        subtitle: Text(
-                          '${report.id} · ${report.address}\n${report.status}',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                        isThreeLine: true,
-                        onTap: () =>
-                            _open(ReportTrackingScreen(report: report)),
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: scheme.primaryContainer,
+                      foregroundColor: scheme.primary,
+                      child: Icon(
+                        Icons.report_outlined,
+                        color: scheme.primary,
                       ),
                     ),
+                    title: Text(
+                      report.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.onSurface),
+                    ),
+                    subtitle: Text(
+                      '${report.id} · ${report.address}\n${report.status}',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    isThreeLine: true,
+                    onTap: () =>
+                        _open(ReportTrackingScreen(report: report)),
                   ),
+                ),
+              ),
             const SizedBox(height: 24),
             Text(
               'More',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onSurface,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
             ),
             Card(
               elevation: 1,
@@ -577,12 +590,14 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
 class _WelcomeSection extends StatelessWidget {
   const _WelcomeSection({required this.profile, required this.scheme});
+
   final UserProfile profile;
   final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) {
     final firstName = profile.name.split(' ').first;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -602,16 +617,16 @@ class _WelcomeSection extends StatelessWidget {
               Text(
                 'Good day, $firstName',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: scheme.onSurface,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 'Together, we can make our community better.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -626,6 +641,7 @@ class _StatGridItem {
   final String label;
   final IconData icon;
   final Color color;
+
   const _StatGridItem({
     required this.value,
     required this.label,
@@ -641,6 +657,7 @@ class _EmptyStateCard extends StatelessWidget {
     required this.detail,
     required this.color,
   });
+
   final IconData icon;
   final String title;
   final String detail;
@@ -648,35 +665,37 @@ class _EmptyStateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        elevation: 1,
-        shadowColor: Colors.black.withValues(alpha: 0.05),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: context.palette.border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              Icon(icon, size: 40, color: color),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                detail,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ],
+    elevation: 1,
+    shadowColor: Colors.black.withValues(alpha: 0.05),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: context.palette.border),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Icon(icon, size: 40, color: color),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
-        ),
-      );
-  }
+          const SizedBox(height: 3),
+          Text(
+            detail,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 class _DrawerTile extends StatelessWidget {
   const _DrawerTile({
@@ -685,6 +704,7 @@ class _DrawerTile extends StatelessWidget {
     required this.onTap,
     this.color,
   });
+
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -694,6 +714,7 @@ class _DrawerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tileColor = color ?? scheme.primary;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Material(
