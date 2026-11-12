@@ -34,16 +34,20 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
   Future<void> _pickFromCamera() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.camera);
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (!mounted) return;
-      UserProfileStore.instance.updateProfile(imageBytes: bytes);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open camera: ${e.toString()}')),
-      );
+      if (image != null) {
+        final bytes = await image.readAsBytes();
+        if (!mounted) return;
+        UserProfileStore.instance.updateProfile(imageBytes: bytes);
+        return;
+      }
+    } catch (_) {
+      // Fallback to gallery hardware/permission unavailable
     }
+    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+    final bytes = await image.readAsBytes();
+    if (!mounted) return;
+    UserProfileStore.instance.updateProfile(imageBytes: bytes);
   }
 
   void _removePhoto() {

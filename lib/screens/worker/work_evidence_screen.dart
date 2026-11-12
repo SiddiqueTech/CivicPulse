@@ -63,20 +63,27 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
   }
 
   Future<void> _pickCamera({required bool isBefore}) async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 85,
-    );
-    if (image == null) return;
-    final bytes = await image.readAsBytes();
-    if (!mounted) return;
-    setState(() {
-      if (isBefore) {
-        _beforePhoto = bytes;
-      } else {
-        _afterPhoto = bytes;
+    try {
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+      );
+      if (image != null) {
+        final bytes = await image.readAsBytes();
+        if (!mounted) return;
+        setState(() {
+          if (isBefore) {
+            _beforePhoto = bytes;
+          } else {
+            _afterPhoto = bytes;
+          }
+        });
+        return;
       }
-    });
+    } catch (_) {
+      // Fallback to gallery if camera hardware is unavailable
+    }
+    _pickImage(isBefore: isBefore);
   }
 
   void _removePhoto(bool isBefore) {

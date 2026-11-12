@@ -34,62 +34,70 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Assigned Tasks'),
-        actions: const [ThemeToggleButton()],
-      ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final store = DemoCivicStore.instance;
-          final dept = profile.department;
-          final all = dept == null || dept.isEmpty
-              ? store.reports
-              : store.tasksForDepartment(dept);
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
 
-          final filtered = _statusFilter == null || _statusFilter == 'All'
-              ? all
-              : all.where((r) => r.status == _statusFilter).toList();
+    final Widget bodyContent = AnimatedBuilder(
+      animation: DemoCivicStore.instance,
+      builder: (context, _) {
+        final store = DemoCivicStore.instance;
+        final dept = profile.department;
+        final all = dept == null || dept.isEmpty
+            ? store.reports
+            : store.tasksForDepartment(dept);
 
-          // Sort: most recent first
-          filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final filtered = _statusFilter == null || _statusFilter == 'All'
+            ? all
+            : all.where((r) => r.status == _statusFilter).toList();
 
-          if (filtered.isEmpty) {
-            return _EmptyState(
-              filter: _statusFilter,
-              dept: dept,
-              onReset: () => setState(() => _statusFilter = null),
-            );
-          }
+        // Sort: most recent first
+        filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-          return Column(
-            children: [
-              _FilterBar(
-                current: _statusFilter ?? 'All',
-                onChanged: (v) => setState(() => _statusFilter = v ?? 'All'),
-                dept: dept,
-                total: all.length,
-                assigned: all.where((r) => r.status == 'Assigned').length,
-                inProgress: all.where((r) => r.status == 'In progress').length,
-                submitted: all.where(
-                  (r) => r.status == 'Submitted for verification',
-                ).length,
-              ),
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(14),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) =>
-                      _TaskTile(report: filtered[index]),
-                ),
-              ),
-            ],
+        if (filtered.isEmpty) {
+          return _EmptyState(
+            filter: _statusFilter,
+            dept: dept,
+            onReset: () => setState(() => _statusFilter = null),
           );
-        },
-      ),
+        }
+
+        return Column(
+          children: [
+            _FilterBar(
+              current: _statusFilter ?? 'All',
+              onChanged: (v) => setState(() => _statusFilter = v ?? 'All'),
+              dept: dept,
+              total: all.length,
+              assigned: all.where((r) => r.status == 'Assigned').length,
+              inProgress: all.where((r) => r.status == 'In progress').length,
+              submitted: all.where(
+                (r) => r.status == 'Submitted for verification',
+              ).length,
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.all(14),
+                itemCount: filtered.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) =>
+                    _TaskTile(report: filtered[index]),
+              ),
+            ),
+          ],
+        );
+      },
     );
+
+    if (canPop) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Assigned Tasks'),
+          actions: const [ThemeToggleButton()],
+        ),
+        body: bodyContent,
+      );
+    }
+
+    return bodyContent;
   }
 }
 

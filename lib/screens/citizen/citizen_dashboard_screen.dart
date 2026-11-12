@@ -591,8 +591,14 @@ class _WelcomeSection extends StatelessWidget {
           backgroundColor: scheme.primaryContainer,
           backgroundImage: profile.imageBytes != null
               ? MemoryImage(profile.imageBytes!)
-              : const AssetImage('assets/profile.jpg'),
-          child: null,
+              : null,
+          child: profile.imageBytes == null
+              ? Icon(
+                  Icons.person,
+                  size: 30,
+                  color: scheme.primary,
+                )
+              : null,
         ),
         const SizedBox(width: 14),
         Expanded(

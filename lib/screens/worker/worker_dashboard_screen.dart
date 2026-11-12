@@ -8,6 +8,7 @@ import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
+import '../settings/settings_screen.dart';
 import '../shared/app_screens.dart';
 import 'assigned_tasks_screen.dart';
 import 'worker_profile_screen.dart';
@@ -66,15 +67,25 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              UserAccountsDrawerHeader(
-                accountName: Text(profile.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                accountEmail: Text('${profile.email}\nDept: ${profile.department ?? 'Unassigned'}'),
-                currentAccountPicture: CircleAvatar(
-                  backgroundImage: profile.imageBytes != null
-                      ? MemoryImage(profile.imageBytes!)
-                      : const AssetImage('assets/profile.jpg'),
-                ),
-                decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary),
+              AnimatedBuilder(
+                animation: UserProfileStore.instance,
+                builder: (context, _) {
+                  final p = UserProfileStore.instance.profile;
+                  return UserAccountsDrawerHeader(
+                    accountName: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    accountEmail: Text('${p.email}\nDept: ${p.department ?? 'Unassigned'}'),
+                    currentAccountPicture: CircleAvatar(
+                      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                      backgroundImage: p.imageBytes != null
+                          ? MemoryImage(p.imageBytes!)
+                          : null,
+                      child: p.imageBytes == null
+                          ? Icon(Icons.person, size: 36, color: Theme.of(context).colorScheme.primary)
+                          : null,
+                    ),
+                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary),
+                  );
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.dashboard_outlined),
@@ -403,8 +414,10 @@ class _WelcomeCard extends StatelessWidget {
               backgroundColor: colors.primaryContainer,
               backgroundImage: imageBytes != null
                   ? MemoryImage(imageBytes!)
-                  : const AssetImage('assets/profile.jpg'),
-              child: null,
+                  : null,
+              child: imageBytes == null
+                  ? Icon(Icons.person, size: 34, color: colors.primary)
+                  : null,
             ),
             const SizedBox(width: 16),
             Expanded(

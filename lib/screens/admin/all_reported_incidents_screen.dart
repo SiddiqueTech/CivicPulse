@@ -33,30 +33,26 @@ class _AllReportedIncidentsScreenState extends State<AllReportedIncidentsScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('All Reported Incidents'),
-        actions: const [ThemeToggleButton()],
-      ),
-      body: Column(
-        children: [
-          _FilterBar(
-            query: _query,
-            status: _status,
-            category: _category,
-            priority: _priority,
-            sort: _sort,
-            onStatusChanged: (v) => setState(() => _status = v),
-            onCategoryChanged: (v) => setState(() => _category = v),
-            onPriorityChanged: (v) => setState(() => _priority = v),
-            onSortChanged: (v) => setState(() => _sort = v),
-            onQueryChanged: (_) => setState(() {}),
-            categories: DemoCivicStore.instance.categories,
-          ),
-          Expanded(
-            child: AnimatedBuilder(
-              animation: DemoCivicStore.instance,
-              builder: (context, _) {
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final Widget bodyContent = Column(
+      children: [
+        _FilterBar(
+          query: _query,
+          status: _status,
+          category: _category,
+          priority: _priority,
+          sort: _sort,
+          onStatusChanged: (v) => setState(() => _status = v),
+          onCategoryChanged: (v) => setState(() => _category = v),
+          onPriorityChanged: (v) => setState(() => _priority = v),
+          onSortChanged: (v) => setState(() => _sort = v),
+          onQueryChanged: (_) => setState(() {}),
+          categories: DemoCivicStore.instance.categories,
+        ),
+        Expanded(
+          child: AnimatedBuilder(
+            animation: DemoCivicStore.instance,
+            builder: (context, _) {
                 final q = _query.text.toLowerCase();
                 var reports = DemoCivicStore.instance.reports
                     .where((r) =>
@@ -98,8 +94,19 @@ class _AllReportedIncidentsScreenState extends State<AllReportedIncidentsScreen>
             ),
           ),
         ],
-      ),
-    );
+      );
+
+    if (canPop) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('All Reported Incidents'),
+          actions: const [ThemeToggleButton()],
+        ),
+        body: bodyContent,
+      );
+    }
+
+    return bodyContent;
   }
 }
 

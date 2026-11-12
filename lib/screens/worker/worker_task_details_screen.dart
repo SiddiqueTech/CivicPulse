@@ -484,12 +484,6 @@ class _UnauthorizedScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const ThemeToggleButton(),
-              ],
-            ),
             const SizedBox(height: 16),
             Icon(Icons.lock_outline, size: 56, color: colors.error),
             const SizedBox(height: 16),
@@ -535,12 +529,6 @@ class _NotAssignedScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const ThemeToggleButton(),
-              ],
-            ),
             const SizedBox(height: 16),
             Icon(Icons.person_off_outlined, size: 56, color: colors.error),
             const SizedBox(height: 16),

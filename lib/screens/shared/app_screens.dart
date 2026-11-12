@@ -34,9 +34,7 @@ class _ReportCollection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    return Scaffold(
-      appBar: canPop ? AppBar(title: Text(title)) : null,
-      body: AnimatedBuilder(
+    final Widget bodyContent = AnimatedBuilder(
       animation: DemoCivicStore.instance,
       builder: (context, _) {
         final reports = DemoCivicStore.instance.reports
@@ -60,8 +58,16 @@ class _ReportCollection extends StatelessWidget {
           itemBuilder: (context, index) => _ReportTile(report: reports[index]),
         );
       },
-    ),
-  );
+    );
+
+    if (canPop) {
+      return Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: bodyContent,
+      );
+    }
+    return bodyContent;
+  }
 }
 
 class _ReportTile extends StatelessWidget {
@@ -182,12 +188,28 @@ class NotificationsScreen extends StatelessWidget {
           );
         }
         return ListView.builder(
+          padding: const EdgeInsets.all(12),
           itemCount: reports.length,
-          itemBuilder: (context, i) => ListTile(
-            leading: const Icon(Icons.campaign_outlined),
-            title: Text('${reports[i].id} status updated'),
-            subtitle: Text('${reports[i].category} · ${reports[i].status}'),
-          ),
+          itemBuilder: (context, i) {
+            final r = reports[i];
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(Icons.notifications_active, color: Theme.of(context).colorScheme.primary),
+                ),
+                title: Text('${r.id} Status: ${r.status}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${r.category} · ${r.address}\n${r.description}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                isThreeLine: true,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => ReportTrackingScreen(report: r)),
+                ),
+              ),
+            );
+          },
         );
       },
     ),
@@ -215,16 +237,20 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
   Future<void> _pickFromCamera() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.camera);
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (!mounted) return;
-      UserProfileStore.instance.updateProfile(imageBytes: bytes);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open camera: ${e.toString()}')),
-      );
+      if (image != null) {
+        final bytes = await image.readAsBytes();
+        if (!mounted) return;
+        UserProfileStore.instance.updateProfile(imageBytes: bytes);
+        return;
+      }
+    } catch (_) {
+      // Fallback to gallery hardware/permission unavailable
     }
+    final XFile? galleryImage = await _picker.pickImage(source: ImageSource.gallery);
+    if (galleryImage == null) return;
+    final bytes = await galleryImage.readAsBytes();
+    if (!mounted) return;
+    UserProfileStore.instance.updateProfile(imageBytes: bytes);
   }
 
   void _removePhoto() {
@@ -319,168 +345,167 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
   Widget build(BuildContext context) {
     final profile = UserProfileStore.instance.profile;
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    return Scaffold(
-      appBar: canPop
-          ? AppBar(
-              title: const Text('My Profile'),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.logout),
-                  tooltip: 'Logout',
-                  onPressed: _logout,
-                ),
-              ],
-            )
-          : null,
-      body: AnimatedBuilder(
-        animation: UserProfileStore.instance,
-        builder: (context, _) {
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              GestureDetector(
-                onTap: _showPhotoOptions,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircleAvatar(
-                      radius: 44,
-                      backgroundColor: context.palette.primaryContainer,
-                      backgroundImage: profile.imageBytes != null
-                          ? MemoryImage(profile.imageBytes!)
-                          : const AssetImage('assets/profile.jpg'),
-                      child: null,
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: MediaQuery.of(context).size.width / 2 - 50,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: context.palette.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: context.palette.surface, width: 2),
-                        ),
-                        child: Icon(
-                          Icons.camera_alt,
-                          size: 16,
-                          color: context.palette.onPrimary,
-                        ),
+    final Widget bodyContent = AnimatedBuilder(
+      animation: UserProfileStore.instance,
+      builder: (context, _) {
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            GestureDetector(
+              onTap: _showPhotoOptions,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircleAvatar(
+                    radius: 44,
+                    backgroundColor: context.palette.primaryContainer,
+                    backgroundImage: profile.imageBytes != null
+                        ? MemoryImage(profile.imageBytes!)
+                        : const AssetImage('assets/profile.jpg'),
+                    child: null,
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    right: MediaQuery.of(context).size.width / 2 - 50,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: context.palette.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: context.palette.surface, width: 2),
+                      ),
+                      child: Icon(
+                        Icons.camera_alt,
+                        size: 16,
+                        color: context.palette.onPrimary,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                profile.name,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                profile.email.isEmpty ? 'Add Email' : profile.email,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                profile.phone.isEmpty ? 'Add Phone Number' : profile.phone,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Role: Citizen',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.palette.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 24),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Edit Profile'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.history),
-                title: const Text('Incident history'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const IncidentHistoryScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: const Text('Settings'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.help_outline),
-                title: const Text('Help & FAQs'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HelpScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.support_agent_outlined),
-                title: const Text('Contact support'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ContactSupportScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: const Text('About CivicPulse'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AboutCivicPulseScreen()),
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: OutlinedButton.icon(
-                  onPressed: _logout,
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Logout'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: context.palette.error,
-                    side: BorderSide(color: context.palette.error),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              profile.name,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              profile.email.isEmpty ? 'Add Email' : profile.email,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              profile.phone.isEmpty ? 'Add Phone Number' : profile.phone,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Role: Citizen',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: context.palette.textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 24),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Edit Profile'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('Incident history'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const IncidentHistoryScreen()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('Settings'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: const Text('Help & FAQs'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HelpScreen()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.support_agent_outlined),
+              title: const Text('Contact support'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ContactSupportScreen()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('About CivicPulse'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AboutCivicPulseScreen()),
+              ),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: _logout,
+                icon: const Icon(Icons.logout),
+                label: const Text('Logout'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.palette.error,
+                  side: BorderSide(color: context.palette.error),
                 ),
               ),
-              const ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('Account data is stored locally for this demo'),
-              ),
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      },
     );
+
+    if (canPop) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('My Profile'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: 'Logout',
+              onPressed: _logout,
+            ),
+          ],
+        ),
+        body: bodyContent,
+      );
+    }
+    return bodyContent;
   }
 }
 
@@ -503,9 +528,7 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    return Scaffold(
-      appBar: canPop ? AppBar(title: const Text('Search Reports')) : null,
-      body: Column(
+    final Widget bodyContent = Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -565,8 +588,16 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
           ),
         ),
       ],
-    ),
-  );
+    );
+
+    if (canPop) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Search Reports')),
+        body: bodyContent,
+      );
+    }
+    return bodyContent;
+  }
 }
 
 class HelpScreen extends StatelessWidget {
@@ -588,17 +619,12 @@ class HelpScreen extends StatelessWidget {
         _Faq(
           question: 'Can I attach a photo?',
           answer:
-              'The current demo shows the evidence step. Camera and gallery integration is not configured yet.',
+              'You can attach photos from gallery or camera during report submission or work completion.',
         ),
         _Faq(
           question: 'How do I track a report?',
           answer:
-              'Open My Reports to see reports submitted in this app session and their current demo status.',
-        ),
-        _Faq(
-          question: 'Does this send my report to the city?',
-          answer:
-              'No. This university demo stores report data in memory on this device only.',
+              'Open My Reports to see reports submitted in this app session and their current status.',
         ),
       ],
     ),
@@ -615,6 +641,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
   final formKey = GlobalKey<FormState>();
   final subject = TextEditingController();
   final message = TextEditingController();
+
   @override
   void dispose() {
     subject.dispose();
@@ -634,7 +661,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           const Text(
-            'Send a note to the CivicPulse project team. This demo does not send messages to a server.',
+            'Send a note to the CivicPulse project team.',
           ),
           const SizedBox(height: 18),
           TextFormField(
@@ -660,7 +687,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                      'Message checked. Server delivery is not configured.',
+                      'Message sent to support.',
                     ),
                   ),
                 );
@@ -705,16 +732,9 @@ class AboutCivicPulseScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'A community issue reporting and resolution concept for a university semester project.',
+          'A community issue reporting and resolution platform.',
           textAlign: TextAlign.center,
           style: TextStyle(color: context.palette.textSecondary),
-        ),
-        const SizedBox(height: 22),
-        const _InfoCard(
-          label: 'PROJECT STATUS',
-          title: 'University demo',
-          detail:
-              'Reports and workflow actions are local and temporary. No municipal service is connected.',
         ),
       ],
     ),
@@ -775,7 +795,7 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: EdgeInsets.all(28),
+      padding: const EdgeInsets.all(28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

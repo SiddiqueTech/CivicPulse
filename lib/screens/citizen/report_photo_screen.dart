@@ -31,19 +31,26 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
   Future<void> _pickFromCamera() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.camera);
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (!mounted) return;
-      setState(() {
-        widget.draft.photoBytes = bytes;
-        widget.draft.photoLabel = 'Photo added';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open camera: ${e.toString()}')),
-      );
+      if (image != null) {
+        final bytes = await image.readAsBytes();
+        if (!mounted) return;
+        setState(() {
+          widget.draft.photoBytes = bytes;
+          widget.draft.photoLabel = 'Photo added';
+        });
+        return;
+      }
+    } catch (_) {
+      // Fallback to gallery selection if camera unavailable
     }
+    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+    final bytes = await image.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      widget.draft.photoBytes = bytes;
+      widget.draft.photoLabel = 'Photo added';
+    });
   }
 
   void _removePhoto() {
@@ -121,135 +128,138 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
         actions: const [ThemeToggleButton()],
       ),
       body: SafeArea(
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          children: [
-            const _Step('STEP 3 OF 5', 'A photo can help'),
-            const SizedBox(height: 8),
-            Text(
-              'Add a clear photo if you have one. This step is optional.',
-              style: TextStyle(color: colors.textSecondary, fontSize: 14),
-            ),
-            const SizedBox(height: 24),
-            GestureDetector(
-              onTap: _showPhotoOptions,
-              child: Container(
-                width: double.infinity,
-                height: 240,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: colors.primary),
-                ),
-                child: hasPhoto
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Stack(
-                          fit: StackFit.expand,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _Step('STEP 3 OF 5', 'A photo can help'),
+              const SizedBox(height: 8),
+              Text(
+                'Add a clear photo if you have one. This step is optional.',
+                style: TextStyle(color: colors.textSecondary, fontSize: 14),
+              ),
+              const SizedBox(height: 24),
+              GestureDetector(
+                onTap: _showPhotoOptions,
+                child: Container(
+                  width: double.infinity,
+                  height: 220,
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.primary),
+                  ),
+                  child: hasPhoto
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _buildPhotoPreview(),
+                              Positioned(
+                                top: 10,
+                                right: 10,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: IconButton(
+                                    icon: const Icon(Icons.edit, color: Colors.white),
+                                    onPressed: _showPhotoOptions,
+                                    tooltip: 'Change photo',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _buildPhotoPreview(),
-                            Positioned(
-                              top: 10,
-                              right: 10,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.black54,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: IconButton(
-                                  icon: const Icon(Icons.edit, color: Colors.white),
-                                  onPressed: _showPhotoOptions,
-                                  tooltip: 'Change photo',
-                                ),
+                            Icon(
+                              Icons.add_a_photo_outlined,
+                              size: 46,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Tap to add photo',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Gallery or Camera',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colors.textSecondary,
                               ),
                             ),
                           ],
                         ),
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.add_a_photo_outlined,
-                            size: 46,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Tap to add photo',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'Gallery or Camera',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
+                ),
               ),
-            ),
-            if (hasPhoto) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: _showPhotoOptions,
-                    icon: const Icon(Icons.swap_horiz),
-                    label: const Text('Replace'),
+              if (hasPhoto) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: _showPhotoOptions,
+                      icon: const Icon(Icons.swap_horiz),
+                      label: const Text('Replace'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _removePhoto,
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Remove'),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                'Tip: Take a photo from a safe place. Do not put yourself in danger to capture an issue.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.5,
+                  color: colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ReportLocationScreen(draft: widget.draft),
+                    ),
                   ),
-                  TextButton.icon(
-                    onPressed: _removePhoto,
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Remove'),
+                  child: const Text('Continue'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ReportLocationScreen(draft: widget.draft),
+                    ),
                   ),
-                ],
+                  child: const Text('Skip for now'),
+                ),
               ),
             ],
-            const SizedBox(height: 16),
-            Text(
-              'Tip: Take a photo from a safe place. Do not put yourself in danger to capture an issue.',
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.5,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReportLocationScreen(draft: widget.draft),
-                  ),
-                ),
-                child: const Text('Continue'),
-              ),
-            ),
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReportLocationScreen(draft: widget.draft),
-                  ),
-                ),
-                child: const Text('Skip for now'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
-  }
   }
 }
 

@@ -4,7 +4,6 @@ import '../../models/worker.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
-import '../../widgets/theme_toggle_button.dart';
 
 /// Admin manages registered worker accounts.
 ///
