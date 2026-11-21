@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../models/local_issue_report.dart';
 import '../../services/demo_civic_store.dart';
 import '../../theme/app_palette.dart';
-import '../../widgets/theme_toggle_button.dart';
 import 'incident_details_screen.dart';
 
 /// Admin view of all citizen-submitted incidents.
@@ -93,7 +92,7 @@ class _AllReportedIncidentsScreenState
                   return ListView.separated(
                     padding: const EdgeInsets.all(14),
                     itemCount: reports.length,
-                    separatorBuilder: (_, __) =>
+                    separatorBuilder: (_, _) =>
                     const SizedBox(height: 8),
                     itemBuilder: (context, index) =>
                         _IncidentTile(report: reports[index]),
@@ -244,7 +243,7 @@ class _ChoiceChipFilter extends StatelessWidget {
     final colors = context.palette;
 
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,

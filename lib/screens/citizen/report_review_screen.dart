@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../models/issue_report_draft.dart';
+import '../../services/demo_accounts.dart';
+import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'report_submitted_screen.dart';
@@ -114,7 +116,14 @@ class ReportReviewScreen extends StatelessWidget {
                 onPressed: () => Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => ReportSubmittedScreen(draft: draft),
+                    builder: (_) => ReportSubmittedScreen(
+                      draft: draft,
+                      citizenName: UserProfileStore.instance.profile.name,
+                      citizenEmail: UserProfileStore.instance.profile.email,
+                      citizenId: DemoAccountService.instance
+                          .currentAccount
+                          ?.citizenId,
+                    ),
                   ),
                 ),
                 icon: const Icon(Icons.send_rounded),

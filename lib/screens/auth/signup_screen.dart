@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../services/demo_accounts.dart';
+import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
+import '../../models/worker.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
@@ -94,6 +97,35 @@ class _SignupScreenState extends State<SignupScreen> {
       role: selectedRole,
       department: selectedRole == 'Worker' ? selectedDepartment : null,
     );
+
+    // Save registration to the persistent demo account service.
+    final registered = DemoAccountService.instance.register(
+      name: name,
+      email: email,
+      password: password,
+      role: selectedRole,
+      department: selectedRole == 'Worker' ? selectedDepartment : null,
+    );
+
+    if (registered == null) {
+      _message('An account with this email already exists.');
+      return;
+    }
+
+    // If the user registered as a Worker, add them to pending worker
+    // registrations so an Admin can approve them.
+    if (selectedRole == 'Worker' && selectedDepartment != null) {
+      DemoCivicStore.instance.addPendingWorker(Worker(
+        id: 'W-${DateTime.now().millisecondsSinceEpoch}',
+        name: name,
+        email: email,
+        department: selectedDepartment!,
+        status: 'pending',
+        assignedTaskCount: 0,
+        completedTaskCount: 0,
+        phone: phone,
+      ));
+    }
 
     Navigator.push(
       context,

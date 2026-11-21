@@ -13,16 +13,17 @@ class CategoryScreen extends StatefulWidget {
 }
 
 class _CategoryScreenState extends State<CategoryScreen> {
-  String selected = 'Roads';
+  String selected = 'Water Supply';
   final categories = const [
-    ('Roads', Icons.add_road_rounded),
-    ('Water', Icons.water_drop_outlined),
+    ('Water Supply', Icons.water_drop_outlined),
     ('Electricity', Icons.bolt_rounded),
-    ('Garbage', Icons.delete_outline_rounded),
     ('Gas', Icons.local_fire_department_outlined),
+    ('Sanitation', Icons.delete_outline_rounded),
+    ('Road Maintenance', Icons.add_road_rounded),
+    ('Street Lights', Icons.lightbulb_outline_rounded),
     ('Drainage', Icons.water_outlined),
-    ('Streetlights', Icons.lightbulb_outline_rounded),
-    ('Public Safety', Icons.shield_outlined),
+    ('Public Property', Icons.apartment_outlined),
+    ('Other', Icons.more_horiz_rounded),
   ];
 
   @override

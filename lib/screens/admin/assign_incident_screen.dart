@@ -43,7 +43,7 @@ class _AssignIncidentScreenState extends State<AssignIncidentScreen> {
               const _NoWorkersScreen()
             else
               SizedBox(
-                height: 380,
+                height: 300,
                 child: _WorkerList(
                   workers: eligible,
                   selected: _selectedWorker,

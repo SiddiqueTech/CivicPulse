@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../services/demo_accounts.dart';
+import 'password_screens.dart';
+import 'signup_screen.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/theme_toggle_button.dart';
-import 'otp_screen.dart';
-import 'password_screens.dart';
-import 'signup_screen.dart';
+import '../admin/admin_dashboard_screen.dart';
+import '../citizen/citizen_dashboard_screen.dart';
+import '../worker/worker_dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,12 +23,67 @@ class _LoginScreenState extends State<LoginScreen> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   bool hidePassword = true;
-  String selectedRole = 'Citizen';
+
   @override
   void dispose() {
     emailController.dispose();
     passwordController.dispose();
     super.dispose();
+  }
+
+  void _handleSignIn() {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      _message('Please enter your email and password.');
+      return;
+    }
+
+    final account = DemoAccountService.instance.authenticate(email, password);
+    if (account == null) {
+      _message('Invalid email or password. Please try again.');
+      return;
+    }
+
+    // Set up the user profile store with the matched account info.
+    // Use the account's stored approval status — never auto-approve on login.
+    UserProfileStore.instance.updateProfile(
+      name: account.name,
+      email: account.email,
+      role: account.role,
+      department: account.department,
+      adminAuthorized: account.role == 'Admin',
+      workerApproved: account.role == 'Worker' ? account.approved : false,
+    );
+
+    // Log the account into the demo account service.
+    DemoAccountService.instance.login(account);
+
+    if (!mounted) return;
+    switch (account.role) {
+      case 'Admin':
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
+          (route) => false,
+        );
+        break;
+      case 'Worker':
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const WorkerDashboardScreen()),
+          (route) => false,
+        );
+        break;
+      case 'Citizen':
+      default:
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const CitizenDashboardScreen()),
+          (route) => false,
+        );
+        break;
+    }
   }
 
   @override
@@ -63,38 +121,6 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            Text(
-              'Select Role',
-              style: textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'Citizen',
-                  label: Text('Citizen'),
-                  icon: Icon(Icons.person_outline, size: 16),
-                ),
-                ButtonSegment(
-                  value: 'Worker',
-                  label: Text('Worker'),
-                  icon: Icon(Icons.engineering_outlined, size: 16),
-                ),
-                ButtonSegment(
-                  value: 'Admin',
-                  label: Text('Admin'),
-                  icon: Icon(Icons.admin_panel_settings_outlined, size: 16),
-                ),
-              ],
-              selected: {selectedRole},
-              onSelectionChanged: (newSelection) {
-                setState(() => selectedRole = newSelection.first);
-              },
-            ),
-            const SizedBox(height: 18),
             Text(
               'Email address',
               style: textTheme.titleSmall?.copyWith(
@@ -154,25 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 8),
             PrimaryButton(
               label: 'Sign In',
-              onPressed: () {
-                final email = emailController.text.trim();
-                final password = passwordController.text;
-                if (email.isEmpty || password.isEmpty) {
-                  _message('Please enter your email and password.');
-                  return;
-                }
-                final name = email.contains('@') ? email.split('@').first : 'User';
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => OtpScreen(
-                      email: email,
-                      name: name,
-                      role: selectedRole,
-                    ),
-                  ),
-                );
-              },
+              onPressed: _handleSignIn,
             ),
             const SizedBox(height: 22),
             Row(

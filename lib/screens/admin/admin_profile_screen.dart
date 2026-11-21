@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../services/demo_accounts.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/theme_controller.dart';
@@ -118,6 +119,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
     if (shouldLogout == true && mounted) {
       // Admin privileges are not editable via profile. Logout resets to
       // Citizen defaults; admin re-authorization must come from the identity service.
+      DemoAccountService.instance.logout();
       UserProfileStore.instance.updateProfile(
         name: 'CivicPulse Citizen',
         email: 'citizen@civicpulse.app',

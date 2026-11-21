@@ -9,10 +9,23 @@ import '../shared/app_screens.dart';
 import 'citizen_dashboard_screen.dart';
 
 class ReportSubmittedScreen extends StatelessWidget {
-  ReportSubmittedScreen({super.key, required this.draft})
-    : report = DemoCivicStore.instance.submitReport(draft);
+  ReportSubmittedScreen({
+    super.key,
+    required this.draft,
+    this.citizenName,
+    this.citizenEmail,
+    this.citizenId,
+  }) : report = DemoCivicStore.instance.submitReport(
+          draft,
+          citizenName: citizenName,
+          citizenEmail: citizenEmail,
+          citizenId: citizenId,
+        );
 
   final IssueReportDraft draft;
+  final String? citizenName;
+  final String? citizenEmail;
+  final String? citizenId;
   final LocalIssueReport report;
 
   @override

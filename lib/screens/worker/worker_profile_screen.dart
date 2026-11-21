@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../models/local_issue_report.dart';
+import '../../services/demo_accounts.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
@@ -116,6 +117,7 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     );
     if (shouldLogout == true && mounted) {
       // Reset profile to default citizen role on logout.
+      DemoAccountService.instance.logout();
       UserProfileStore.instance.updateProfile(
         name: 'CivicPulse Citizen',
         email: 'citizen@civicpulse.app',

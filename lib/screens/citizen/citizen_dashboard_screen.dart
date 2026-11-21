@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../services/demo_accounts.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../settings/settings_screen.dart';
 import '../shared/app_screens.dart';
+import '../auth/login_screen.dart';
 import 'category_screen.dart';
 
 class CitizenDashboardScreen extends StatefulWidget {
@@ -44,6 +46,45 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     } else {
       _drawerController.forward();
       setState(() => _drawerOpen = true);
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    _toggleDrawer();
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+    if (shouldLogout == true && mounted) {
+      DemoAccountService.instance.logout();
+      UserProfileStore.instance.updateProfile(
+        name: 'CivicPulse Citizen',
+        email: 'citizen@civicpulse.app',
+        phone: '+91 XXXXX XXXXX',
+        role: 'Citizen',
+        workerApproved: false,
+        adminAuthorized: false,
+        department: null,
+        clearImage: true,
+      );
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     }
   }
 
@@ -244,6 +285,15 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                       },
                                     ),
                                     _DrawerTile(
+                                      icon: Icons.add_circle_outline,
+                                      label: 'Report an Issue',
+                                      color: scheme.primary,
+                                      onTap: () {
+                                        _toggleDrawer();
+                                        _open(const CategoryScreen());
+                                      },
+                                    ),
+                                    _DrawerTile(
                                       icon: Icons.assignment_outlined,
                                       label: 'My Reports',
                                       color: scheme.tertiary,
@@ -296,6 +346,12 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                         _open(const HelpScreen());
                                       },
                                     ),
+                                    _DrawerTile(
+                                      icon: Icons.logout,
+                                      label: 'Logout',
+                                      color: Colors.red,
+                                      onTap: () => _confirmLogout(),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -310,6 +366,13 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             },
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _open(const CategoryScreen()),
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: const Text('Report Issue', style: TextStyle(fontWeight: FontWeight.w800)),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedTab,
@@ -349,94 +412,120 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     return AnimatedBuilder(
       animation: DemoCivicStore.instance,
       builder: (context, _) {
-        final reports = DemoCivicStore.instance.reports;
-        final totalReports = reports.length;
-        final pending = reports.where(
-              (r) => r.status == 'Reported' || r.status == 'Verified',
-        ).length;
-        final inProgress =
-            reports.where((r) => r.status == 'In progress').length;
-        final resolved =
-            reports.where((r) => r.status == 'Resolved').length;
+        final store = DemoCivicStore.instance;
         final profile = UserProfileStore.instance.profile;
+        final citizenEmail = profile.email;
+
+        // Citizen's own reports only
+        final citizenReports = store.reportsByCitizen(citizenEmail);
+        final citizenStats = store.citizenReportStats(citizenEmail);
+
+        // Public city statistics (aggregate, no private data)
+        final totalReports = store.reports.length;
+        final resolvedReports = store.reports.where(
+              (r) => r.status == 'Resolved',
+            ).length;
+        final pendingReports = store.reports.where(
+              (r) => r.status == 'Reported' || r.status == 'Verified',
+            ).length;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
           children: [
             _WelcomeSection(profile: profile, scheme: scheme),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton.icon(
-                onPressed: () => _open(const CategoryScreen()),
-                icon: const Icon(Icons.add_circle_outline, size: 20),
-                label: const Text(
-                  'Report a Community Issue',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
+            const SizedBox(height: 14),
+
+            // Prominent "Report an Issue" Banner
+            InkWell(
+              onTap: () => _open(const CategoryScreen()),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      scheme.primary,
+                      scheme.secondary,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  elevation: 0,
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.add_a_photo_outlined,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Report an Issue',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          SizedBox(height: 3),
+                          Text(
+                            'Report potholes, water leaks, sanitation & more',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ],
                 ),
               ),
             ),
             const SizedBox(height: 20),
+
+            // Personal Statistics Section
             Text(
-              'Your Impact',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
+              'My Reports',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
             ),
             const SizedBox(height: 12),
-            GridView.builder(
+            GridView.count(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate:
-              const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 1.6,
-              ),
-              itemCount: 4,
-              itemBuilder: (_, index) {
-                final items = [
-                  _StatGridItem(
-                    value: '$totalReports',
-                    label: 'Total Reports',
-                    icon: Icons.receipt_long_outlined,
-                    color: scheme.primary,
-                  ),
-                  _StatGridItem(
-                    value: '$pending',
-                    label: 'Pending / Review',
-                    icon: Icons.pending_outlined,
-                    color: Colors.amber,
-                  ),
-                  _StatGridItem(
-                    value: '$inProgress',
-                    label: 'In Progress',
-                    icon: Icons.timelapse_outlined,
-                    color: Colors.blueAccent,
-                  ),
-                  _StatGridItem(
-                    value: '$resolved',
-                    label: 'Resolved',
-                    icon: Icons.check_circle_outline,
-                    color: Colors.green,
-                  ),
-                ];
-
-                return Card(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.6,
+              children: [
+                Card(
                   elevation: 1,
                   shadowColor: Colors.black.withValues(alpha: 0.05),
                   shape: RoundedRectangleBorder(
@@ -449,22 +538,22 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          items[index].icon,
-                          color: items[index].color,
+                          Icons.receipt_long_outlined,
+                          color: scheme.primary,
                           size: 18,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          items[index].value,
+                          '${citizenStats['total']}',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
-                            color: items[index].color,
+                            color: scheme.primary,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          items[index].label,
+                          'My Total Reports',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 10,
@@ -475,15 +564,319 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                       ],
                     ),
                   ),
-                );
-              },
+                ),
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.pending_outlined,
+                          color: Colors.amber,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${citizenStats['pending']}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.amber,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pending / Review',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.timelapse_outlined,
+                          color: Colors.blueAccent,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${citizenStats['inProgress']}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.blueAccent,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'In Progress',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.green,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${citizenStats['resolved']}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.green,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Resolved',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 24),
+
+            // Public City Statistics Section
+            Text(
+              'City Overview',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.6,
+              children: [
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.assignment_outlined,
+                          color: scheme.primary,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$totalReports',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Total Issues Reported',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.green,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$resolvedReports',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.green,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Total Issues Resolved',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.pending_outlined,
+                          color: Colors.amber,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$pendingReports',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.amber,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Total Issues Pending',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  elevation: 1,
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: context.palette.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.analytics_outlined,
+                          color: scheme.primary,
+                          size: 18,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          totalReports > 0
+                              ? '${((resolvedReports / totalReports) * 100).roundToDouble()}%'
+                              : '0%',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Resolution Rate',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Recent reports',
+                    'My Recent Reports',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: scheme.onSurface,
@@ -497,7 +890,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
               ],
             ),
             const SizedBox(height: 10),
-            if (reports.isEmpty)
+            if (citizenReports.isEmpty)
               _EmptyStateCard(
                 icon: Icons.location_city_outlined,
                 title: 'No reports yet',
@@ -505,7 +898,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                 color: scheme.primary,
               )
             else
-              ...reports
+              ...citizenReports
                   .take(3)
                   .map(
                     (report) => Card(
@@ -636,19 +1029,7 @@ class _WelcomeSection extends StatelessWidget {
   }
 }
 
-class _StatGridItem {
-  final String value;
-  final String label;
-  final IconData icon;
-  final Color color;
 
-  const _StatGridItem({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
-}
 
 class _EmptyStateCard extends StatelessWidget {
   const _EmptyStateCard({

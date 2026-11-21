@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../models/local_issue_report.dart';
+import '../../services/demo_accounts.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
@@ -127,21 +128,7 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                 ),
                 onTap: () {
                   Navigator.pop(context);
-                  UserProfileStore.instance.updateProfile(
-                    name: 'CivicPulse Citizen',
-                    email: 'citizen@civicpulse.app',
-                    role: 'Citizen',
-                    workerApproved: false,
-                    adminAuthorized: false,
-                    clearImage: true,
-                  );
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const LoginScreen(),
-                    ),
-                        (route) => false,
-                  );
+                  _confirmLogout();
                 },
               ),
             ],
@@ -161,29 +148,19 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
 
           final store = DemoCivicStore.instance;
           final dept = profile.department;
+          final workerName = profile.name;
 
-          final allTasks = dept == null || dept.isEmpty
+          // Worker's own tasks only
+          final workerTasks = store.tasksByWorkerName(workerName);
+          final workerStats = store.workerTaskStats(workerName);
+
+          // Department overview (aggregate, no individual worker details)
+          final deptTasks = dept == null || dept.isEmpty
               ? store.reports
-              : store.tasksForDepartment(dept);
-
-          final assigned =
-              allTasks.where((r) => r.status == 'Assigned').length;
-
-          final inProgress =
-              allTasks.where((r) => r.status == 'In progress').length;
-
-          final completed = allTasks
-              .where((r) => r.status == 'Submitted for verification')
-              .length;
-
-          final resolved =
-              allTasks.where((r) => r.status == 'Resolved').length;
-
-          final recentTasks = allTasks
-              .where((r) =>
-          r.status != 'Resolved' && r.status != 'Rejected')
-              .take(4)
-              .toList();
+              : store.reports.where(
+                  (r) => r.department == dept && r.status != 'Resolved',
+                ).toList();
+          final deptStats = store.departmentStats(dept ?? '');
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -211,32 +188,32 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                 childAspectRatio: 1.5,
                 children: [
                   _StatCard(
-                    value: '${store.totalReports}',
-                    label: 'Total Reports',
-                    icon: Icons.receipt_long_outlined,
+                    value: '${workerStats['total']}',
+                    label: 'My Assigned Tasks',
+                    icon: Icons.assignment_outlined,
                     color: context.palette.primary,
                   ),
                   _StatCard(
-                    value: '$assigned',
-                    label: 'Assigned',
-                    icon: Icons.assignment_outlined,
+                    value: '${workerStats['assigned']}',
+                    label: 'Pending Tasks',
+                    icon: Icons.pending_outlined,
                     color: Colors.amber,
                   ),
                   _StatCard(
-                    value: '$inProgress',
+                    value: '${workerStats['inProgress']}',
                     label: 'In Progress',
                     icon: Icons.timelapse_outlined,
                     color: context.palette.info,
                   ),
                   _StatCard(
-                    value: '$completed',
-                    label: 'Awaiting Verification',
+                    value: '${workerStats['pendingApproval']}',
+                    label: 'Pending Approval',
                     icon: Icons.hourglass_bottom_outlined,
                     color: context.palette.warning,
                   ),
                   _StatCard(
-                    value: '$resolved',
-                    label: 'Resolved',
+                    value: '${workerStats['completed']}',
+                    label: 'Completed',
                     icon: Icons.check_circle_outline,
                     color: context.palette.success,
                   ),
@@ -266,17 +243,94 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (recentTasks.isEmpty)
+
+              // Department Overview Section
+              Text(
+                'Department Overview ($dept)',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.6,
+                children: [
+                  _StatCard(
+                    value: '${deptStats['total']}',
+                    label: 'Dept. Total Issues',
+                    icon: Icons.assignment_outlined,
+                    color: context.palette.primary,
+                  ),
+                  _StatCard(
+                    value: '${deptStats['assigned']}',
+                    label: 'Dept. Assigned',
+                    icon: Icons.pending_outlined,
+                    color: Colors.amber,
+                  ),
+                  _StatCard(
+                    value: '${deptStats['inProgress']}',
+                    label: 'Dept. In Progress',
+                    icon: Icons.timelapse_outlined,
+                    color: context.palette.info,
+                  ),
+                  _StatCard(
+                    value: '${deptStats['pendingApproval']}',
+                    label: 'Dept. Pending Approval',
+                    icon: Icons.hourglass_bottom_outlined,
+                    color: context.palette.warning,
+                  ),
+                  _StatCard(
+                    value: '${deptStats['resolved']}',
+                    label: 'Dept. Resolved',
+                    icon: Icons.check_circle_outline,
+                    color: context.palette.success,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+
+              // My Assigned Tasks Section
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'My Assigned Tasks',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: context.palette.textPrimary,
+                          ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AssignedTasksScreen(),
+                      ),
+                    ),
+                    child: const Text('View all'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (workerTasks.isEmpty)
                 _EmptyStateCard(
                   icon: Icons.task_alt,
                   title: 'No assigned tasks',
                   detail:
-                  'Verified reports assigned to your department will appear here.',
+                      'Verified reports assigned to you will appear here.',
                   color: context.palette.primary,
                 )
               else
                 Column(
-                  children: recentTasks
+                  children: workerTasks
+                      .take(4)
                       .map((r) => _RecentTaskCard(report: r))
                       .toList(),
                 ),
@@ -346,6 +400,44 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmLogout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+    if (shouldLogout == true && mounted) {
+      DemoAccountService.instance.logout();
+      UserProfileStore.instance.updateProfile(
+        name: 'CivicPulse Citizen',
+        email: 'citizen@civicpulse.app',
+        phone: '+91 XXXXX XXXXX',
+        role: 'Citizen',
+        workerApproved: false,
+        adminAuthorized: false,
+        department: null,
+        clearImage: true,
+      );
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import '../../models/local_issue_report.dart';
@@ -43,42 +44,53 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
             category: _categoryFilter,
             workers: workers,
             categories: store.categories,
-            onStatusChanged: (v) => setState(() => _statusFilter = v ?? 'All'),
-            onWorkerChanged: (v) => setState(() => _workerFilter = v ?? 'All'),
-            onDepartmentChanged: (v) => setState(() => _departmentFilter = v ?? 'All'),
-            onCategoryChanged: (v) => setState(() => _categoryFilter = v ?? 'All'),
+            onStatusChanged: (v) =>
+                setState(() => _statusFilter = v ?? 'All'),
+            onWorkerChanged: (v) =>
+                setState(() => _workerFilter = v ?? 'All'),
+            onDepartmentChanged: (v) =>
+                setState(() => _departmentFilter = v ?? 'All'),
+            onCategoryChanged: (v) =>
+                setState(() => _categoryFilter = v ?? 'All'),
           ),
           Expanded(
             child: AnimatedBuilder(
               animation: DemoCivicStore.instance,
               builder: (context, _) {
                 var reports = store.reports.where((r) =>
-                    r.status == 'Assigned' ||
+                r.status == 'Assigned' ||
                     r.status == 'Accepted' ||
                     r.status == 'In progress' ||
                     r.status == 'Submitted for verification').toList();
 
                 if (_statusFilter != 'All') {
-                  reports = reports.where((r) => r.status == _statusFilter).toList();
-                }
-                if (_workerFilter != 'All') {
-                  reports = reports.where(
-                    (r) => r.assignedTo == _workerFilter ||
-                        r.assignedWorkerName == _workerFilter,
-                  ).toList();
-                }
-                if (_departmentFilter != 'All') {
-                  reports = reports.where(
-                    (r) => r.department == _departmentFilter,
-                  ).toList();
-                }
-                if (_categoryFilter != 'All') {
-                  reports = reports.where(
-                    (r) => r.category == _categoryFilter,
-                  ).toList();
+                  reports = reports
+                      .where((r) => r.status == _statusFilter)
+                      .toList();
                 }
 
-                reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+                if (_workerFilter != 'All') {
+                  reports = reports
+                      .where((r) =>
+                  r.assignedTo == _workerFilter ||
+                      r.assignedWorkerName == _workerFilter)
+                      .toList();
+                }
+
+                if (_departmentFilter != 'All') {
+                  reports = reports
+                      .where((r) => r.department == _departmentFilter)
+                      .toList();
+                }
+
+                if (_categoryFilter != 'All') {
+                  reports = reports
+                      .where((r) => r.category == _categoryFilter)
+                      .toList();
+                }
+
+                reports.sort(
+                        (a, b) => b.createdAt.compareTo(a.createdAt));
 
                 if (reports.isEmpty) {
                   return const _EmptyState();
@@ -87,7 +99,8 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
                 return ListView.separated(
                   padding: const EdgeInsets.all(14),
                   itemCount: reports.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) =>
+                  const SizedBox(height: 8),
                   itemBuilder: (context, index) =>
                       _ProgressTile(report: reports[index]),
                 );
@@ -128,111 +141,75 @@ class _FilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Card(
-      margin: const EdgeInsets.all(0),
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: _buildDropdown(
+                    context: context,
+                    label: 'Task status',
+                    icon: Icons.departure_board_outlined,
                     value: status,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Task status',
-                      prefixIcon: const Icon(Icons.departure_board_outlined, size: 18),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: colors.borderStrong),
-                      ),
-                    ),
                     items: const [
                       'All',
                       'Assigned',
                       'Accepted',
                       'In progress',
                       'Submitted for verification',
-                    ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                    ],
                     onChanged: onStatusChanged,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: _buildDropdown(
+                    context: context,
+                    label: 'Worker',
+                    icon: Icons.person_outlined,
                     value: worker,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Worker',
-                      prefixIcon: const Icon(Icons.person_outlined, size: 18),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: colors.borderStrong),
-                      ),
-                    ),
-                    items: <DropdownMenuItem<String>>[
-                          const DropdownMenuItem<String>(value: 'All', child: Text('All')),
-                          ...workers.map((w) => DropdownMenuItem<String>(
-                            value: w.name,
-                            child: Text(w.name),
-                          )),
-                        ],
+                    items: [
+                      'All',
+                      ...workers.map((w) => w.name),
+                    ],
                     onChanged: onWorkerChanged,
                   ),
                 ),
-            ],
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: _buildDropdown(
+                    context: context,
+                    label: 'Department',
+                    icon: Icons.work_outlined,
                     value: department,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Department',
-                      prefixIcon: const Icon(Icons.work_outlined, size: 18),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: colors.borderStrong),
-                      ),
-                    ),
-                    items: <DropdownMenuItem<String>>[
-                          const DropdownMenuItem<String>(value: 'All', child: Text('All')),
-                          ...DemoCivicStore.defaultCategories.map(
-                            (d) => DropdownMenuItem<String>(
-                              value: d,
-                              child: Text(d),
-                            ),
-                          ),
-                        ],
+                    items: [
+                      'All',
+                      ...DemoCivicStore.defaultCategories,
+                    ],
                     onChanged: onDepartmentChanged,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: _buildDropdown(
+                    context: context,
+                    label: 'Category',
+                    icon: Icons.category_outlined,
                     value: category,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Category',
-                      prefixIcon: const Icon(Icons.category_outlined, size: 18),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: colors.borderStrong),
-                      ),
-                    ),
-                    items: <DropdownMenuItem<String>>[
-                          const DropdownMenuItem<String>(value: 'All', child: Text('All')),
-                          ...categories.map(
-                            (c) => DropdownMenuItem<String>(
-                              value: c,
-                              child: Text(c),
-                            ),
-                          ),
-                        ],
+                    items: [
+                      'All',
+                      ...categories,
+                    ],
                     onChanged: onCategoryChanged,
                   ),
                 ),
@@ -241,6 +218,59 @@ class _FilterBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildDropdown({
+    required BuildContext context,
+    required String label,
+    required IconData icon,
+    required String value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    final colors = context.palette;
+
+    return DropdownButtonFormField<String>(
+      value: items.contains(value) ? value : 'All',
+      isExpanded: true,
+      isDense: true,
+      iconSize: 18,
+      style: TextStyle(
+        fontSize: 12,
+        color: colors.textPrimary,
+      ),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 11),
+        prefixIcon: Icon(icon, size: 16),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 30,
+          minHeight: 36,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 6,
+          vertical: 10,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: colors.borderStrong),
+        ),
+      ),
+      items: items
+          .map(
+            (item) => DropdownMenuItem<String>(
+          value: item,
+          child: Text(
+            item,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11),
+          ),
+        ),
+      )
+          .toList(),
+      onChanged: onChanged,
     );
   }
 }
@@ -253,11 +283,21 @@ class _ProgressTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+    final statusColor = _statusColor(report.status);
+
     return Card(
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 6,
+        ),
         leading: CircleAvatar(
           backgroundColor: colors.primaryContainer,
-          child: Icon(Icons.report_outlined, color: colors.primary, size: 20),
+          child: Icon(
+            Icons.report_outlined,
+            color: colors.primary,
+            size: 20,
+          ),
         ),
         title: Text(
           report.description,
@@ -271,44 +311,66 @@ class _ProgressTile extends StatelessWidget {
           children: [
             Text(
               '${report.id} · ${report.category}',
-              style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 12,
+              ),
             ),
             Text(
               'Worker: ${report.assignedWorkerName ?? report.assignedTo ?? 'Unassigned'}',
-              style: TextStyle(color: colors.textMuted, fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: colors.textMuted,
+                fontSize: 11,
+              ),
             ),
           ],
         ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: _statusColor(report.status).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: _statusColor(report.status).withValues(alpha: 0.4),
-                  width: 1,
+        trailing: SizedBox(
+          width: 105,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                constraints: const BoxConstraints(maxWidth: 105),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.4),
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  report.status,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: statusColor,
+                  ),
                 ),
               ),
-              child: Text(
-                report.status,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: _statusColor(report.status),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Icon(Icons.chevron_right, size: 18),
-          ],
+              const SizedBox(height: 2),
+              const Icon(Icons.chevron_right, size: 18),
+            ],
+          ),
         ),
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => AdminIncidentDetailsScreen(report: report),
+            builder: (_) =>
+                AdminIncidentDetailsScreen(report: report),
           ),
         ),
       ),
@@ -337,29 +399,35 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.timeline_outlined, size: 56, color: context.palette.primary),
-              const SizedBox(height: 16),
-              Text(
-                'No active tasks',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Assigned, in-progress, and verification-pending tasks will appear here.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.palette.textSecondary),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.timeline_outlined,
+            size: 56,
+            color: context.palette.primary,
           ),
-        ),
-      );
+          const SizedBox(height: 16),
+          Text(
+            'No active tasks',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Assigned, in-progress, and verification-pending tasks will appear here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: context.palette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

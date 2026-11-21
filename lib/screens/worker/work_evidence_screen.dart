@@ -8,6 +8,7 @@ import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
+import 'submit_work_verification_screen.dart';
 
 /// Worker submits before/after work photos and a completion note.
 ///
@@ -256,6 +257,14 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Completion evidence saved.')),
+    );
+
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SubmitWorkVerificationScreen(report: widget.report),
+      ),
     );
   }
 

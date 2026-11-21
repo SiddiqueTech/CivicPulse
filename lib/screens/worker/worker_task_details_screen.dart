@@ -9,7 +9,9 @@ import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'accept_reject_task_screen.dart';
+import 'submit_work_verification_screen.dart';
 import 'update_task_status_screen.dart';
+import 'work_evidence_screen.dart';
 import 'worker_profile_screen.dart';
 
 /// Complete task information for a worker, with status-appropriate actions.
@@ -382,9 +384,7 @@ class _HistoryEntry extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${entry.dateOnly} ${entry.shortTimestamp}'
-                  + (entry.actor != null ? ' · ${entry.actor}' : '')
-                  + (entry.details != null ? ' · ${entry.details}' : ''),
+                  '${entry.dateOnly} ${entry.shortTimestamp}${entry.actor != null ? " · ${entry.actor}" : ""}${entry.details != null ? " · ${entry.details}" : ""}',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: colors.textMuted,
@@ -409,11 +409,32 @@ class _ActionButtons extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (report.status == 'Assigned') ...[
+        if (report.status == 'Assigned' || report.status == 'Accepted' || report.status == 'In progress' || report.status == 'Rejected') ...[
           SizedBox(
             width: double.infinity,
             height: 50,
             child: ElevatedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WorkEvidenceScreen(report: report),
+                ),
+              ),
+              icon: const Icon(Icons.assignment_turned_in),
+              label: const Text('Complete Task & Submit Evidence'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.palette.primary,
+                foregroundColor: context.palette.onPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (report.status == 'Assigned') ...[
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -430,7 +451,7 @@ class _ActionButtons extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             height: 50,
-            child: ElevatedButton.icon(
+            child: OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -451,11 +472,11 @@ class _ActionButtons extends StatelessWidget {
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => WorkerProfileScreen(),
+                  builder: (_) => SubmitWorkVerificationScreen(report: report),
                 ),
               ),
-              icon: const Icon(Icons.history),
-              label: const Text('View Submission Status'),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Review Submitted Verification Evidence'),
             ),
           ),
         ],

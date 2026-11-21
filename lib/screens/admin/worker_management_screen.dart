@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/worker.dart';
+import '../../services/demo_accounts.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
@@ -50,6 +51,11 @@ class _WorkerManagementScreenState extends State<WorkerManagementScreen> {
             return w.department.toLowerCase() == selectedDept.toLowerCase();
           }).toList();
 
+          final pending = store.pendingWorkers.where((w) {
+            if (selectedDept == 'All') return true;
+            return w.department.toLowerCase() == selectedDept.toLowerCase();
+          }).toList();
+
           return Column(
             children: [
               SizedBox(
@@ -70,6 +76,36 @@ class _WorkerManagementScreenState extends State<WorkerManagementScreen> {
                   }).toList(),
                 ),
               ),
+              // Pending Workers Section
+              if (pending.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Pending Worker Approvals',
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: context.palette.warning,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  itemCount: pending.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) =>
+                      _PendingWorkerTile(worker: pending[index]),
+                ),
+                const SizedBox(height: 16),
+              ],
+              // Approved Workers Section
               Expanded(
                 child: workers.isEmpty
                     ? const _EmptyState()
@@ -86,6 +122,214 @@ class _WorkerManagementScreenState extends State<WorkerManagementScreen> {
         },
       ),
     );
+  }
+}
+
+class _PendingWorkerTile extends StatefulWidget {
+  final Worker worker;
+
+  const _PendingWorkerTile({required this.worker});
+
+  @override
+  State<_PendingWorkerTile> createState() => _PendingWorkerTileState();
+}
+
+class _PendingWorkerTileState extends State<_PendingWorkerTile> {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final worker = widget.worker;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: colors.primaryContainer,
+                  child: Icon(Icons.engineering_outlined, color: colors.primary, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        worker.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        worker.email,
+                        style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+                      ),
+                      Text(
+                        worker.department,
+                        style: TextStyle(color: colors.textMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _statusColor(worker.status).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: _statusColor(worker.status).withValues(alpha: 0.4),
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    worker.status.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: _statusColor(worker.status),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _approveWorker(true),
+                    icon: const Icon(Icons.check_circle, color: Colors.green),
+                    label: const Text('Approve'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.green,
+                      side: const BorderSide(color: Colors.green),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _showRejectDialog(),
+                    icon: const Icon(Icons.cancel, color: Colors.red),
+                    label: const Text('Reject'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                      side: const BorderSide(color: Colors.red),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _approveWorker(bool approved) async {
+    final ok = DemoCivicStore.instance.approvePendingWorker(widget.worker.id);
+    // Also update the demo account service approval status
+    DemoAccountService.instance.updateWorkerApproval(
+      widget.worker.email,
+      approved,
+    );
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Worker ${approved ? 'approved' : 'rejected'}: ${widget.worker.name}',
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update worker approval.')),
+      );
+    }
+  }
+
+  void _showRejectDialog() {
+    final reasonController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reject Worker Registration'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Please provide a reason for rejecting this worker registration.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Reason for rejection',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: reasonController.text.trim().isEmpty
+                ? null
+                : () {
+                    Navigator.pop(dialogContext);
+                    final ok = DemoCivicStore.instance.rejectPendingWorker(
+                      widget.worker.id,
+                      reason: reasonController.text.trim(),
+                    );
+                    // Also update the demo account service approval status
+                    DemoAccountService.instance.updateWorkerApproval(
+                      widget.worker.email,
+                      false,
+                    );
+                    if (!mounted) return;
+                    if (ok) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Worker rejected: ${widget.worker.name}',
+                          ),
+                        ),
+                      );
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not reject worker.'),
+                        ),
+                      );
+                    }
+                  },
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'approved':
+      case 'active':
+        return Colors.green;
+      case 'pending':
+        return Colors.amber;
+      case 'rejected':
+        return Colors.red;
+      case 'inactive':
+        return Colors.grey;
+      default:
+        return Colors.grey;
+    }
   }
 }
 
@@ -198,7 +442,7 @@ class _WorkerTileState extends State<_WorkerTile> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _approveWorker(false),
+                      onPressed: () => _showRejectDialog(),
                       icon: const Icon(Icons.cancel, color: Colors.red),
                       label: const Text('Reject'),
                       style: OutlinedButton.styleFrom(
@@ -249,6 +493,11 @@ class _WorkerTileState extends State<_WorkerTile> {
       widget.worker.id,
       approved,
     );
+    // Also update the demo account service approval status
+    DemoAccountService.instance.updateWorkerApproval(
+      widget.worker.email,
+      approved,
+    );
     if (!mounted) return;
     if (ok) {
       // Also update the session profile if the current user is this worker.
@@ -271,6 +520,72 @@ class _WorkerTileState extends State<_WorkerTile> {
         const SnackBar(content: Text('Could not update worker approval.')),
       );
     }
+  }
+
+  void _showRejectDialog() {
+    final reasonController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reject Worker'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Please provide a reason for rejecting this worker.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Reason for rejection',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: reasonController.text.trim().isEmpty
+                ? null
+                : () {
+                    Navigator.pop(dialogContext);
+                    final ok = DemoCivicStore.instance.setWorkerApproval(
+                      widget.worker.id,
+                      false,
+                    );
+                    // Also update the demo account service approval status
+                    DemoAccountService.instance.updateWorkerApproval(
+                      widget.worker.email,
+                      false,
+                    );
+                    if (!mounted) return;
+                    if (ok) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Worker rejected: ${widget.worker.name}',
+                          ),
+                        ),
+                      );
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not reject worker.'),
+                        ),
+                      );
+                    }
+                  },
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _setActive(bool active) async {

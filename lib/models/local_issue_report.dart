@@ -23,6 +23,9 @@ class LocalIssueReport {
     this.verifiedBy,
     this.verifiedAt,
     this.rejectionReason,
+    this.citizenName,
+    this.citizenEmail,
+    this.citizenId,
     List<ReportHistoryEntry>? history,
   }) : history = history ?? const [];
 
@@ -35,6 +38,15 @@ class LocalIssueReport {
   /// Current lifecycle status: Reported, Verified, Assigned, Accepted,
   /// In progress, Submitted for verification, Resolved, Rejected.
   String status;
+
+  /// Name of the citizen who submitted this report.
+  String? citizenName;
+
+  /// Email of the citizen who submitted this report.
+  String? citizenEmail;
+
+  /// Unique citizen ID for ownership tracking (stable identifier).
+  String? citizenId;
 
   /// Id or name of the assigned worker (legacy field, kept for compatibility).
   String? assignedTo;
@@ -75,7 +87,8 @@ class LocalIssueReport {
   /// Audit trail of status and assignment changes.
   final List<ReportHistoryEntry> history;
 
-  factory LocalIssueReport.fromDraft(String id, IssueReportDraft draft) =>
+  factory LocalIssueReport.fromDraft(String id, IssueReportDraft draft,
+      {String? citizenName, String? citizenEmail, String? citizenId}) =>
       LocalIssueReport(
         id: id,
         category: draft.category,
@@ -83,11 +96,14 @@ class LocalIssueReport {
         address: draft.address,
         createdAt: DateTime.now(),
         photoBytes: draft.photoBytes,
+        citizenName: citizenName,
+        citizenEmail: citizenEmail,
+        citizenId: citizenId,
         history: [
           ReportHistoryEntry(
             action: 'Reported by citizen',
             timestamp: DateTime.now(),
-            actor: 'Citizen',
+            actor: citizenName ?? 'Citizen',
             details: 'Issue submitted via CivicPulse app',
           ),
         ],
