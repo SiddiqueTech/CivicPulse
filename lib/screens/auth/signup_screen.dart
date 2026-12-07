@@ -1,14 +1,15 @@
-import 'package:flutter/material.dart';
 
-import '../../services/demo_accounts.dart';
-import '../../services/demo_civic_store.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../../services/user_profile_store.dart';
-import '../../models/worker.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/theme_toggle_button.dart';
-import 'otp_screen.dart';
+import 'verification_waiting_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -23,10 +24,21 @@ class _SignupScreenState extends State<SignupScreen> {
   final phoneController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+
   bool hidePassword = true;
   bool hideConfirmPassword = true;
+
   String selectedRole = 'Citizen';
   String? selectedDepartment;
+
+  bool _isSubmitting = false;
+
+  User? _createdUser;
+  bool _profileSaved = false;
+
+  // Automatic verification email is attempted only once
+  // during this signup flow.
+  bool _verificationEmailAttempted = false;
 
   static const departments = <String>[
     'Water',
@@ -50,20 +62,21 @@ class _SignupScreenState extends State<SignupScreen> {
   void _message(String message) {
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
-  void _continueToOtp() {
+  Future<void> _continueToOtp() async {
+    if (_isSubmitting) return;
+
     final name = nameController.text.trim();
     final email = emailController.text.trim();
     final phone = phoneController.text.trim();
     final password = passwordController.text;
     final confirmPassword = confirmPasswordController.text;
 
-    if (selectedRole == 'Worker' && selectedDepartment == null) {
-      _message('Please select your department.');
-      return;
-    }
+    // -------------------- VALIDATION --------------------
 
     if (name.isEmpty ||
         email.isEmpty ||
@@ -73,71 +86,207 @@ class _SignupScreenState extends State<SignupScreen> {
       _message('Please fill in all fields.');
       return;
     }
-    if (!email.contains('@') || !email.contains('.')) {
+
+    if (!_isValidEmail(email)) {
       _message('Please enter a valid email address.');
       return;
     }
+
     if (phone.length < 10) {
       _message('Please enter a valid phone number.');
       return;
     }
+
     if (password.length < 6) {
       _message('Password must be at least 6 characters.');
       return;
     }
+
     if (password != confirmPassword) {
       _message('Passwords do not match.');
       return;
     }
 
-    UserProfileStore.instance.updateProfile(
-      name: name,
-      email: email,
-      phone: phone,
-      role: selectedRole,
-      department: selectedRole == 'Worker' ? selectedDepartment : null,
-    );
-
-    // Save registration to the persistent demo account service.
-    final registered = DemoAccountService.instance.register(
-      name: name,
-      email: email,
-      password: password,
-      role: selectedRole,
-      department: selectedRole == 'Worker' ? selectedDepartment : null,
-    );
-
-    if (registered == null) {
-      _message('An account with this email already exists.');
+    if (selectedRole != 'Citizen' && selectedRole != 'Worker') {
+      _message('Invalid role selection.');
       return;
     }
 
-    // If the user registered as a Worker, add them to pending worker
-    // registrations so an Admin can approve them.
-    if (selectedRole == 'Worker' && selectedDepartment != null) {
-      DemoCivicStore.instance.addPendingWorker(Worker(
-        id: 'W-${DateTime.now().millisecondsSinceEpoch}',
-        name: name,
-        email: email,
-        department: selectedDepartment!,
-        status: 'pending',
-        assignedTaskCount: 0,
-        completedTaskCount: 0,
-        phone: phone,
-      ));
+    if (selectedRole == 'Worker' &&
+        (selectedDepartment == null ||
+            selectedDepartment!.isEmpty)) {
+      _message('Please select your department.');
+      return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => OtpScreen(
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      // ---------------- 1. CREATE FIREBASE AUTH ACCOUNT ----------------
+
+      User? user = _createdUser;
+
+      if (user == null) {
+        final userCredential = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(
           email: email,
-          name: name,
-          role: selectedRole,
-          department: selectedDepartment,
+          password: password,
+        );
+
+        user = userCredential.user;
+
+        if (user == null) {
+          throw FirebaseAuthException(
+            code: 'unknown',
+            message: 'Account creation returned no user.',
+          );
+        }
+
+        _createdUser = user;
+      }
+
+      final uid = user.uid;
+
+      // ---------------- 2. SAVE FIRESTORE PROFILE ----------------
+
+      if (!_profileSaved) {
+        try {
+          await FirestoreService.instance.createUserProfile(
+            uid: uid,
+            name: name,
+            email: email,
+            role: selectedRole,
+            phone: phone,
+            department:
+            selectedRole == 'Worker' ? selectedDepartment : null,
+            departmentName:
+            selectedRole == 'Worker' ? selectedDepartment : null,
+            workerApproved:
+            selectedRole == 'Worker' ? false : null,
+            emailVerified: user.emailVerified,
+            status: selectedRole == 'Worker' ? 'Pending' : 'Active',
+          );
+
+          _profileSaved = true;
+        } on FirebaseException catch (e) {
+          if (!mounted) return;
+
+          _message(
+            'Your account was created, but saving your profile failed '
+                '(${e.code}). Please tap Sign Up again to retry. '
+                'No duplicate account will be created.',
+          );
+
+          return;
+        }
+      }
+
+      // ---------------- 3. UPDATE LOCAL PROFILE ----------------
+
+      UserProfileStore.instance.updateProfile(
+        uid: uid,
+        name: name,
+        email: email,
+        phone: phone,
+        role: selectedRole,
+        department:
+        selectedRole == 'Worker' ? selectedDepartment : null,
+        workerApproved:
+        selectedRole == 'Worker' ? false : null,
+        hasProfile: true,
+        emailVerified: user.emailVerified,
+        status: selectedRole == 'Worker' ? 'Pending' : 'Active',
+      );
+
+      // ---------------- 4. AUTOMATIC VERIFICATION EMAIL ----------------
+
+      // This block attempts automatic sending only once.
+      // If it fails, the user can use Resend on the next screen.
+
+      if (!_verificationEmailAttempted) {
+        _verificationEmailAttempted = true;
+
+        try {
+          await user.sendEmailVerification();
+        } on FirebaseAuthException catch (e) {
+          // Do not stop signup navigation.
+          // The user can resend the email from the waiting screen.
+          debugPrint(
+            'Verification email sending failed: ${e.code}',
+          );
+        } catch (e) {
+          debugPrint(
+            'Unexpected verification email error: $e',
+          );
+        }
+      }
+
+      // ---------------- 5. NAVIGATE TO VERIFICATION SCREEN ----------------
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const VerificationWaitingScreen(),
         ),
-      ),
-    );
+            (route) => false,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      _message(_authErrorMessage(e));
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+
+      _message(
+        'Firestore error (${e.code}). Please try again.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      _message(
+        'Something went wrong. Please check your connection and try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  bool _isValidEmail(String email) {
+    final regex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+    return regex.hasMatch(email);
+  }
+
+  String _authErrorMessage(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'email-already-in-use':
+        return 'An account with this email already exists. Please log in instead.';
+
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+
+      case 'weak-password':
+        return 'Password is too weak. Use at least 6 characters.';
+
+      case 'operation-not-allowed':
+        return 'Email/password sign-up is not enabled. Contact support.';
+
+      case 'network-request-failed':
+        return 'Network error. Check your connection and try again.';
+
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+
+      default:
+        return 'Could not create account: ${e.message ?? e.code}. Please try again.';
+    }
   }
 
   @override
@@ -146,13 +295,21 @@ class _SignupScreenState extends State<SignupScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(actions: const [ThemeToggleButton()]),
+      appBar: AppBar(
+        actions: const [
+          ThemeToggleButton(),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
           children: [
-            const Center(child: BrandMark(size: 62)),
+            const Center(
+              child: BrandMark(size: 62),
+            ),
+
             const SizedBox(height: 14),
+
             Text(
               'Create Account',
               textAlign: TextAlign.center,
@@ -162,7 +319,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 color: colors.primary,
               ),
             ),
+
             const SizedBox(height: 6),
+
             Text(
               'Join your community with CivicPulse',
               textAlign: TextAlign.center,
@@ -170,7 +329,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 color: colors.textSecondary,
               ),
             ),
+
             const SizedBox(height: 26),
+
             Text(
               'I am signing up as',
               style: textTheme.titleSmall?.copyWith(
@@ -178,7 +339,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 color: colors.textPrimary,
               ),
             ),
+
             const SizedBox(height: 10),
+
             Row(
               children: [
                 Expanded(
@@ -193,33 +356,26 @@ class _SignupScreenState extends State<SignupScreen> {
                     }),
                   ),
                 ),
+
                 const SizedBox(width: 8),
+
                 Expanded(
                   child: _RoleOption(
                     title: 'Worker',
                     subtitle: 'Resolve tasks',
                     icon: Icons.engineering_outlined,
                     selected: selectedRole == 'Worker',
-                    onTap: () => setState(() => selectedRole = 'Worker'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _RoleOption(
-                    title: 'Admin',
-                    subtitle: 'Manage portal',
-                    icon: Icons.admin_panel_settings_outlined,
-                    selected: selectedRole == 'Admin',
                     onTap: () => setState(() {
-                      selectedRole = 'Admin';
-                      selectedDepartment = null;
+                      selectedRole = 'Worker';
                     }),
                   ),
                 ),
               ],
             ),
+
             if (selectedRole == 'Worker') ...[
               const SizedBox(height: 18),
+
               Text(
                 'Select department',
                 style: textTheme.titleSmall?.copyWith(
@@ -227,7 +383,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   color: colors.textPrimary,
                 ),
               ),
+
               const SizedBox(height: 8),
+
               DropdownButtonFormField<String>(
                 initialValue: selectedDepartment,
                 isExpanded: true,
@@ -235,21 +393,26 @@ class _SignupScreenState extends State<SignupScreen> {
                   hintText: 'Choose your department',
                   prefixIcon: Icon(Icons.apartment_outlined),
                 ),
-                items: departments
-                    .map(
-                      (department) => DropdownMenuItem<String>(
-                        value: department,
-                        child: Text(department),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) =>
-                    setState(() => selectedDepartment = value),
+                items: departments.map((department) {
+                  return DropdownMenuItem<String>(
+                    value: department,
+                    child: Text(department),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  setState(() {
+                    selectedDepartment = value;
+                  });
+                },
               ),
             ],
+
             const SizedBox(height: 20),
+
             _FieldLabel('Full name'),
+
             const SizedBox(height: 8),
+
             TextField(
               controller: nameController,
               textCapitalization: TextCapitalization.words,
@@ -259,9 +422,13 @@ class _SignupScreenState extends State<SignupScreen> {
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
+
             const SizedBox(height: 16),
+
             _FieldLabel('Email address'),
+
             const SizedBox(height: 8),
+
             TextField(
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
@@ -271,9 +438,13 @@ class _SignupScreenState extends State<SignupScreen> {
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
+
             const SizedBox(height: 16),
+
             _FieldLabel('Phone Number'),
+
             const SizedBox(height: 8),
+
             TextField(
               controller: phoneController,
               keyboardType: TextInputType.phone,
@@ -283,9 +454,13 @@ class _SignupScreenState extends State<SignupScreen> {
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
             ),
+
             const SizedBox(height: 16),
+
             _FieldLabel('Password'),
+
             const SizedBox(height: 8),
+
             TextField(
               controller: passwordController,
               obscureText: hidePassword,
@@ -296,15 +471,25 @@ class _SignupScreenState extends State<SignupScreen> {
                 suffixIcon: IconButton(
                   tooltip: hidePassword ? 'Show password' : 'Hide password',
                   icon: Icon(
-                    hidePassword ? Icons.visibility_off : Icons.visibility,
+                    hidePassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
                   ),
-                  onPressed: () => setState(() => hidePassword = !hidePassword),
+                  onPressed: () {
+                    setState(() {
+                      hidePassword = !hidePassword;
+                    });
+                  },
                 ),
               ),
             ),
+
             const SizedBox(height: 16),
+
             _FieldLabel('Confirm password'),
+
             const SizedBox(height: 8),
+
             TextField(
               controller: confirmPasswordController,
               obscureText: hideConfirmPassword,
@@ -321,17 +506,28 @@ class _SignupScreenState extends State<SignupScreen> {
                         ? Icons.visibility_off
                         : Icons.visibility,
                   ),
-                  onPressed: () => setState(
-                    () => hideConfirmPassword = !hideConfirmPassword,
-                  ),
+                  onPressed: () {
+                    setState(() {
+                      hideConfirmPassword = !hideConfirmPassword;
+                    });
+                  },
                 ),
               ),
             ),
+
             const SizedBox(height: 24),
-            PrimaryButton(label: 'Sign Up', onPressed: _continueToOtp),
+
+            PrimaryButton(
+              label: _isSubmitting
+                  ? 'Creating account...'
+                  : 'Sign Up',
+              onPressed: _isSubmitting ? null : _continueToOtp,
+            ),
+
             const SizedBox(height: 16),
+
             Text(
-              'We will send an email verification code in the connected version of the app.',
+              'After signing up, a verification link will be sent to your email. Please check your inbox and spam folder.',
               textAlign: TextAlign.center,
               style: textTheme.bodySmall?.copyWith(
                 color: colors.textSecondary,
@@ -353,6 +549,7 @@ class _FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Text(
       text,
       style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -381,6 +578,7 @@ class _RoleOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Semantics(
       button: true,
       selected: selected,
@@ -390,20 +588,33 @@ class _RoleOption extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 14,
+          ),
           decoration: BoxDecoration(
-            color: selected ? colors.primaryContainer : colors.surface,
+            color: selected
+                ? colors.primaryContainer
+                : colors.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? colors.primary : colors.borderStrong,
+              color: selected
+                  ? colors.primary
+                  : colors.borderStrong,
               width: selected ? 1.6 : 1,
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: colors.primary, size: 25),
+              Icon(
+                icon,
+                color: colors.primary,
+                size: 25,
+              ),
+
               const SizedBox(height: 8),
+
               Text(
                 title,
                 style: TextStyle(
@@ -411,19 +622,28 @@ class _RoleOption extends StatelessWidget {
                   color: colors.textPrimary,
                 ),
               ),
+
               const SizedBox(height: 3),
+
               Text(
                 subtitle,
-                style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: colors.textSecondary,
+                ),
               ),
+
               const SizedBox(height: 7),
+
               Align(
                 alignment: Alignment.centerRight,
                 child: Icon(
                   selected
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
-                  color: selected ? colors.primary : colors.textMuted,
+                  color: selected
+                      ? colors.primary
+                      : colors.textMuted,
                   size: 19,
                 ),
               ),

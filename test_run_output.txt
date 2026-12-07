@@ -1,0 +1,110 @@
+﻿00:00 +0: loading C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart
+00:00 +0: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: (setUpAll)
+00:00 +0: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: shouldShowVerificationScreen / needsVerification no user at all is NOT routed to verification
+00:00 +1: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: shouldShowVerificationScreen / needsVerification signed-in but unverified user IS routed to verification
+00:00 +2: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: shouldShowVerificationScreen / needsVerification signed-in and verified user is NOT routed to verification
+00:00 +3: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: shouldShowVerificationScreen / needsVerification real getter reflects a signed-in unverified user
+00:00 +4: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: shouldShowVerificationScreen / needsVerification real getter reflects a signed-in verified user
+00:00 +5: C:/Users/Lenovo/StudioProjects/civic_pulse/test/startup_navigation_test.dart: authenticated but unverified user opens VerificationWaitingScreen
+00:02 +6: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +7: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +8: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +9: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +10: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +11: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +12: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +13: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +14: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Splash renders in light mode
+00:02 +15: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Onboarding 1 renders in light mode
+00:02 +16: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Onboarding 2 renders in light mode
+00:02 +17: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Onboarding 3 renders in light mode
+00:02 +18: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Login renders in light mode
+00:04 +19: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Signup renders in light mode
+00:04 +20: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:04 +21: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:04 +22: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:04 +23: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:04 +24: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:05 +25: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +26: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +27: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +28: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +29: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +30: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +31: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: the one theme toggle switches the whole app immediately
+00:06 +32: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: My reports renders in light mode
+00:06 +33: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: a saved dark preference is restored on launch
+00:06 +34: C:/Users/Lenovo/StudioProjects/civic_pulse/test/theme_test.dart: a saved dark preference is restored on launch
+00:06 +35: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Report tracking renders in light mode
+00:06 +36: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Report tracking renders in light mode
+00:06 +37: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Notifications renders in light mode
+00:06 +38: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Citizen profile renders in light mode
+00:07 +39: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Search reports renders in light mode
+00:07 +40: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Help renders in light mode
+00:07 +41: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Contact support renders in light mode
+00:07 +42: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: About renders in light mode
+00:07 +43: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Settings renders in light mode
+00:07 +44: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker dashboard renders in light mode
+00:07 +45: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker task details renders in light mode
+00:07 +46: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker update task renders in light mode
+00:07 +47: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker completion renders in light mode
+00:07 +48: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker profile renders in light mode
+00:08 +49: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin dashboard renders in light mode
+00:08 +50: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin incidents renders in light mode
+00:08 +51: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: (setUpAll)
+00:08 +51: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin incident details renders in light mode
+00:08 +52: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:08 +53: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:08 +54: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +55: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +56: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +57: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +58: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +59: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +60: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +61: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +62: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +63: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:09 +64: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: unauthenticated startup opens SplashScreen, never Check Your Email
+00:10 +65: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Signup renders in dark mode
+00:10 +66: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: first launch continues from SplashScreen into onboarding
+00:10 +67: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: first launch continues from SplashScreen into onboarding
+00:10 +68: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: first launch continues from SplashScreen into onboarding
+00:10 +69: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Reset password renders in dark mode
+00:10 +70: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:10 +71: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:10 +72: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:10 +73: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:10 +74: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:10 +75: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:11 +76: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: returning user skips onboarding and opens LoginScreen
+00:11 +77: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Report review renders in dark mode
+00:11 +78: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +79: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +80: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +81: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +82: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +83: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +84: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +85: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +86: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +87: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +88: C:/Users/Lenovo/StudioProjects/civic_pulse/test/widget_test.dart: onboarding runs One -> Two -> Three -> Login and marks completion
+00:11 +89: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Settings renders in dark mode
+00:11 +90: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker dashboard renders in dark mode
+00:11 +91: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker task details renders in dark mode
+00:11 +92: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker update task renders in dark mode
+00:12 +93: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker completion renders in dark mode
+00:12 +94: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Worker profile renders in dark mode
+00:12 +95: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin dashboard renders in dark mode
+00:12 +96: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin incidents renders in dark mode
+00:12 +97: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin incident details renders in dark mode
+00:12 +98: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin assign incident renders in dark mode
+00:12 +99: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin duplicate review renders in dark mode
+00:12 +100: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin departments renders in dark mode
+00:12 +101: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin workers renders in dark mode
+00:12 +102: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin progress renders in dark mode
+00:12 +103: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin analytics renders in dark mode
+00:12 +104: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: Admin profile renders in dark mode
+00:12 +105: C:/Users/Lenovo/StudioProjects/civic_pulse/test/screen_theme_test.dart: (tearDownAll)
+00:12 +105: All tests passed!

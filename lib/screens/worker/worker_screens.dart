@@ -2,6 +2,8 @@
 ///
 /// Each screen lives in its own file under `screens/worker/`. This file
 /// re-exports them so existing imports continue to work.
+library;
+
 export 'worker_dashboard_screen.dart';
 export 'assigned_tasks_screen.dart';
 export 'worker_task_details_screen.dart';

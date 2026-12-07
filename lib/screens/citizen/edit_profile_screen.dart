@@ -66,9 +66,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Text(
                 'Update your profile details',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
               ),
               const SizedBox(height: 6),
               Text(

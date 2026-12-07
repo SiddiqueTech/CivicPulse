@@ -98,7 +98,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
                               width: 28,
                               height: 28,
                               decoration: BoxDecoration(
-                                color: active ? colors.surface : colors.surfaceAlt,
+                                color: active
+                                    ? colors.surface
+                                    : colors.surfaceAlt,
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(

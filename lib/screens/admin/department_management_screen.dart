@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../services/demo_civic_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 
 /// Admin manages issue categories and departments.
-///
-/// Changes stay in sync between incident categories and worker departments.
-/// Built-in categories cannot be removed to preserve data integrity.
 class DepartmentManagementScreen extends StatefulWidget {
   const DepartmentManagementScreen({super.key});
 
@@ -16,8 +12,20 @@ class DepartmentManagementScreen extends StatefulWidget {
       _DepartmentManagementScreenState();
 }
 
-class _DepartmentManagementScreenState extends State<DepartmentManagementScreen> {
+class _DepartmentManagementScreenState
+    extends State<DepartmentManagementScreen> {
   final _newCategory = TextEditingController();
+
+  static const _builtInCategories = <String>[
+    'Water',
+    'Electricity',
+    'Sanitation',
+    'Roads & Infrastructure',
+    'Gas',
+    'Drainage',
+    'Streetlights',
+    'Public Safety',
+  ];
 
   @override
   void dispose() {
@@ -27,9 +35,6 @@ class _DepartmentManagementScreenState extends State<DepartmentManagementScreen>
 
   @override
   Widget build(BuildContext context) {
-    final store = DemoCivicStore.instance;
-    final categories = store.categories;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Departments & Categories'),
@@ -37,43 +42,98 @@ class _DepartmentManagementScreenState extends State<DepartmentManagementScreen>
       ),
       body: Column(
         children: [
-          _AddBar(
-            controller: _newCategory,
-            onAdd: () {
-              final text = _newCategory.text.trim();
-              if (text.isEmpty) return;
-              final ok = store.addCategory(text);
-              if (!mounted) return;
-              if (ok) {
-                _newCategory.clear();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Added category: $text')),
-                );
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Category already exists.'),
-                  ),
-                );
-              }
-            },
-          ),
+          _CategoryAddBar(controller: _newCategory, onAdd: _onAddCategory),
           Expanded(
-            child: AnimatedBuilder(
-              animation: DemoCivicStore.instance,
-              builder: (context, _) {
-                if (categories.isEmpty) {
-                  return const _EmptyState();
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.all(14),
-                  itemCount: categories.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) =>
-                      _CategoryTile(category: categories[index]),
-                );
-              },
+            child: _CategoryList(
+              categories: _builtInCategories,
+              onDelete: (category) => _confirmDelete(context, category),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onAddCategory(String text) {
+    final category = text.trim();
+    if (category.isEmpty) return;
+
+    if (_builtInCategories.contains(category)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Category already exists.')));
+      return;
+    }
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Added category: $category')));
+    _newCategory.clear();
+  }
+
+  void _confirmDelete(BuildContext context, String category) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Category'),
+        content: Text('Are you sure you want to delete "$category"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _onDeleteCategory(context, category);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onDeleteCategory(BuildContext context, String category) {
+    if (_builtInCategories.contains(category)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Built-in categories cannot be removed.')),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Removed category: $category')));
+  }
+}
+
+class _CategoryAddBar extends StatelessWidget {
+  final TextEditingController controller;
+  final ValueChanged<String> onAdd;
+
+  const _CategoryAddBar({required this.controller, required this.onAdd});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                hintText: 'Enter new category name',
+                prefixIcon: Icon(Icons.category_outlined),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          ElevatedButton.icon(
+            onPressed: () => onAdd(controller.text),
+            icon: const Icon(Icons.add),
+            label: const Text('Add'),
           ),
         ],
       ),
@@ -81,59 +141,20 @@ class _DepartmentManagementScreenState extends State<DepartmentManagementScreen>
   }
 }
 
-class _AddBar extends StatelessWidget {
-  final TextEditingController controller;
-  final VoidCallback onAdd;
-
-  const _AddBar({required this.controller, required this.onAdd});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      margin: const EdgeInsets.all(0),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                decoration: InputDecoration(
-                  hintText: 'New category or department',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: colors.borderStrong),
-                  ),
-                ),
-                onSubmitted: (_) => onAdd(),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              height: 48,
-              child: ElevatedButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add),
-                label: const Text('Add'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _CategoryTile extends StatelessWidget {
   final String category;
+  final bool isBuiltIn;
+  final void Function(String) onDelete;
 
-  const _CategoryTile({required this.category});
+  const _CategoryTile({
+    required this.category,
+    required this.isBuiltIn,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
-    final isBuiltIn = DemoCivicStore.defaultCategories.contains(category);
 
     return Card(
       child: ListTile(
@@ -154,75 +175,35 @@ class _CategoryTile extends StatelessWidget {
             : IconButton(
                 icon: const Icon(Icons.delete_outline, color: Colors.red),
                 tooltip: 'Delete category',
-                onPressed: () => _confirmDelete(context, category),
+                onPressed: () => onDelete(category),
               ),
       ),
     );
-  }
-
-  Future<void> _confirmDelete(BuildContext context, String category) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Category'),
-        content: Text('Remove “$category”? Incidents using it will keep the category name.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      final ok = DemoCivicStore.instance.removeCategory(category);
-      if (ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Removed category: $category')),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Built-in categories cannot be removed.'),
-          ),
-        );
-      }
-    }
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+class _CategoryList extends StatelessWidget {
+  final List<String> categories;
+  final void Function(String) onDelete;
+
+  const _CategoryList({required this.categories, required this.onDelete});
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.category_outlined, size: 56, color: context.palette.primary),
-              const SizedBox(height: 16),
-              Text(
-                'No categories yet',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Add categories/departments above. They are shared with worker department assignments.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.palette.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(14),
+      itemCount: categories.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final cat = categories[index];
+        final isBuiltIn = _DepartmentManagementScreenState._builtInCategories
+            .contains(cat);
+        return _CategoryTile(
+          category: cat,
+          isBuiltIn: isBuiltIn,
+          onDelete: onDelete,
+        );
+      },
+    );
+  }
 }

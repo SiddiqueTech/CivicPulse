@@ -4,6 +4,7 @@ import '../../theme/app_palette.dart';
 import '../../widgets/brand_logo.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../../services/local_storage_service.dart';
 import 'login_screen.dart';
 
 class OnboardingThreeScreen extends StatelessWidget {
@@ -23,10 +24,7 @@ class OnboardingThreeScreen extends StatelessWidget {
                 children: [
                   const ThemeToggleButton(),
                   TextButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    ),
+                    onPressed: () => _goToLogin(context),
                     child: Text(
                       'Skip',
                       style: TextStyle(
@@ -96,15 +94,27 @@ class OnboardingThreeScreen extends StatelessWidget {
               PrimaryButton(
                 label: 'Get started',
                 icon: Icons.arrow_forward_rounded,
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                ),
+                onPressed: () => _goToLogin(context),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Records that onboarding is finished, then hands off to login.
+  ///
+  /// The flag is persisted before navigating so the next launch skips the
+  /// carousel and a returning user never sees it twice. Onboarding is removed
+  /// from the stack so it is not replayed.
+  Future<void> _goToLogin(BuildContext context) async {
+    await LocalStorageService.instance.markOnboardingCompleted();
+    if (!context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
     );
   }
 }

@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
-import '../../services/demo_accounts.dart';
+import '../auth/signup_screen.dart';
 import 'password_screens.dart';
-import 'signup_screen.dart';
-import '../../services/user_profile_store.dart';
+/// Import the auth service
+import '../../services/auth_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/theme_toggle_button.dart';
-import '../admin/admin_dashboard_screen.dart';
-import '../citizen/citizen_dashboard_screen.dart';
-import '../worker/worker_dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.message});
+
+  /// Optional message to surface once the screen is shown (e.g. missing
+  /// profile recovery notice).
+  final String? message;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -24,6 +26,20 @@ class _LoginScreenState extends State<LoginScreen> {
   final passwordController = TextEditingController();
   bool hidePassword = true;
 
+  /// Prevents duplicate submissions / duplicate navigation.
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final message = widget.message;
+    if (message != null && message.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _message(message);
+      });
+    }
+  }
+
   @override
   void dispose() {
     emailController.dispose();
@@ -31,59 +47,83 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleSignIn() {
+  Future<void> _handleSignIn() async {
+    if (_isSubmitting) return;
+
     final email = emailController.text.trim();
     final password = passwordController.text;
+
     if (email.isEmpty || password.isEmpty) {
       _message('Please enter your email and password.');
       return;
     }
-
-    final account = DemoAccountService.instance.authenticate(email, password);
-    if (account == null) {
-      _message('Invalid email or password. Please try again.');
+    if (!_isValidEmail(email)) {
+      _message('Please enter a valid email address.');
       return;
     }
 
-    // Set up the user profile store with the matched account info.
-    // Use the account's stored approval status — never auto-approve on login.
-    UserProfileStore.instance.updateProfile(
-      name: account.name,
-      email: account.email,
-      role: account.role,
-      department: account.department,
-      adminAuthorized: account.role == 'Admin',
-      workerApproved: account.role == 'Worker' ? account.approved : false,
-    );
+    setState(() => _isSubmitting = true);
 
-    // Log the account into the demo account service.
-    DemoAccountService.instance.login(account);
+    try {
+      // Firebase email/password login. Persistent sessions are handled by
+      // Firebase Auth; the restored session is re-read on app restart.
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
 
-    if (!mounted) return;
-    switch (account.role) {
-      case 'Admin':
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
-          (route) => false,
-        );
-        break;
-      case 'Worker':
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const WorkerDashboardScreen()),
-          (route) => false,
-        );
-        break;
-      case 'Citizen':
-      default:
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const CitizenDashboardScreen()),
-          (route) => false,
-        );
-        break;
+      if (!mounted) return;
+
+      // Shared router: reloads user, re-checks email verification, reads the
+      // Firestore profile, and navigates to exactly one destination.
+      await AuthService.instance.navigateAfterAuth(context);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _message(_authErrorMessage(e));
+    } on Exception {
+      if (!mounted) return;
+      _message('Something went wrong. Please check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  bool _isValidEmail(String email) {
+    final regex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+    return regex.hasMatch(email);
+  }
+
+  /// Map Firebase Auth error codes to understandable messages.
+  String _authErrorMessage(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+      case 'invalid-login-credentials':
+        return 'Incorrect email or password. Please try again.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'user-disabled':
+        return 'This account has been disabled. Contact support.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'Network error. Check your connection and try again.';
+      case 'user-token-expired':
+      case 'session-expired':
+        return 'Your session has expired. Please sign in again.';
+      case 'operation-not-allowed':
+        return 'Email/password sign-in is not enabled. Contact support.';
+      default:
+        return 'Sign-in failed: ${e.message ?? e.code}. Please try again.';
+    }
+  }
+
+  // Message helper.
+  void _message(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
   }
 
   @override
@@ -157,30 +197,48 @@ class _LoginScreenState extends State<LoginScreen> {
                 hintText: 'Enter your password',
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  tooltip: hidePassword ? 'Show password' : 'Hide password',
+                  tooltip:
+                      hidePassword ? 'Show password' : 'Hide password',
                   icon: Icon(
-                    hidePassword ? Icons.visibility_off : Icons.visibility,
+                    hidePassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
                   ),
                   onPressed: () => setState(() => hidePassword = !hidePassword),
                 ),
               ),
             ),
+            const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const ForgotPasswordScreen(),
+                    builder: (_) => ForgotPasswordScreen(
+                      initialEmail: emailController.text.trim(),
+                    ),
                   ),
                 ),
-                child: const Text('Forgot password?'),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'Forgot Password?',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
             PrimaryButton(
-              label: 'Sign In',
-              onPressed: _handleSignIn,
+              label: _isSubmitting ? 'Signing in...' : 'Sign In',
+              onPressed: _isSubmitting ? null : _handleSignIn,
             ),
             const SizedBox(height: 22),
             Row(
@@ -229,7 +287,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    'Don’t have an account? ',
+                    "Don't have an account? ",
                     style: textTheme.bodyMedium?.copyWith(
                       color: colors.textSecondary,
                     ),
@@ -237,7 +295,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   TextButton(
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const SignupScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const SignupScreen(),
+                      ),
                     ),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -259,9 +319,5 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
     );
-  }
-
-  void _message(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 }

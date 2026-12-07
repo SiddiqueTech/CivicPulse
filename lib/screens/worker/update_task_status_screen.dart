@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../services/demo_civic_store.dart';
+import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'work_evidence_screen.dart';
 
-/// Lets a worker update the status of an assigned task following the valid
-/// lifecycle: Assigned → Accepted → In Progress → Submitted for Verification.
+/// Lets a worker update the status of an assigned task in Cloud Firestore
+/// following the valid lifecycle: Assigned → Accepted → In progress → Submitted for verification.
 ///
 /// Workers cannot mark a task as Resolved — that requires Admin verification.
 class UpdateTaskStatusScreen extends StatefulWidget {
@@ -21,126 +22,137 @@ class UpdateTaskStatusScreen extends StatefulWidget {
 }
 
 class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
+  bool _updating = false;
+
   @override
   Widget build(BuildContext context) {
     final profile = UserProfileStore.instance.profile;
-    final isAssigned = widget.report.assignedTo == profile.name ||
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    final isAssigned = widget.report.assignedTo == currentUid ||
+        widget.report.assignedTo == profile.name ||
         widget.report.assignedWorkerName == profile.name;
+
+    final current = widget.report;
+
+    if (!isAssigned) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Update Task Status'),
+          actions: const [ThemeToggleButton()],
+        ),
+        body: _NotAssignedScreen(report: current),
+      );
+    }
+
+    final nextStatuses = _nextStatusesFor(current.status);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Update Task Status'),
         actions: const [ThemeToggleButton()],
       ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final store = DemoCivicStore.instance;
-          final current = store.reports.firstWhere(
-            (r) => r.id == widget.report.id,
-            orElse: () => widget.report,
-          );
-
-          if (!isAssigned) {
-            return _NotAssignedScreen(report: current);
-          }
-
-          final nextStatuses = _nextStatusesFor(current.status);
-
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Task',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1,
-                          color: context.palette.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        current.description,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: context.palette.textPrimary,
-                            ),
-                      ),
-                      const SizedBox(height: 12),
-                      _DetailRow(
-                        icon: Icons.departure_board_outlined,
-                        label: 'Current Status',
-                        value: current.status,
-                      ),
-                      _DetailRow(
-                        icon: Icons.assignment_outlined,
-                        label: 'Assigned To',
-                        value: current.assignedWorkerName ?? current.assignedTo ?? 'Unassigned',
-                      ),
-                    ],
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Task',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                      color: context.palette.primary,
+                    ),
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    current.description,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DetailRow(
+                    icon: Icons.departure_board_outlined,
+                    label: 'Current Status',
+                    value: current.status,
+                  ),
+                  _DetailRow(
+                    icon: Icons.assignment_outlined,
+                    label: 'Assigned To',
+                    value: current.assignedWorkerName ??
+                        current.assignedTo ??
+                        'Unassigned',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const _StepLabel('Update status to'),
+          const SizedBox(height: 12),
+          if (_updating)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (nextStatuses.isEmpty)
+            _InfoBox(
+              title: 'No further updates available',
+              icon: Icons.info_outline,
+              color: context.palette.textMuted,
+              children: [
+                'This task is already in its final state (${current.status}).',
+                'Admin verification is required to mark work as Resolved.',
+              ],
+            )
+          else
+            ...nextStatuses.map(
+              (s) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Icon(
+                    _statusIcon(s),
+                    color: _statusColor(s),
+                  ),
+                  title: Text(s),
+                  subtitle: Text(_statusDescription(s)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _updating ? null : () => _updateTo(current, s),
                 ),
               ),
-              const SizedBox(height: 20),
-              const _StepLabel('Update status to'),
-              const SizedBox(height: 12),
-              if (nextStatuses.isEmpty)
-                _InfoBox(
-                  title: 'No further updates available',
-                  icon: Icons.info_outline,
-                  color: context.palette.textMuted,
-                  children: [
-                    'This task is already in its final state (${current.status}).',
-                    'Admin verification is required to mark work as Resolved.',
-                  ],
-                )
-              else
-                ...nextStatuses.map(
-                  (s) => Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: Icon(
-                        _statusIcon(s),
-                        color: _statusColor(s),
-                      ),
-                      title: Text(s),
-                      subtitle: Text(_statusDescription(s)),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _updateTo(current, s),
-                    ),
+            ),
+          if (current.status == 'In progress') ...[
+            const SizedBox(height: 18),
+            const _StepLabel('Submit completion evidence'),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => WorkEvidenceScreen(report: current),
                   ),
                 ),
-              if (current.status == 'In progress') ...[
-                const SizedBox(height: 18),
-                const _StepLabel('Submit completion evidence'),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => WorkEvidenceScreen(report: current),
-                      ),
-                    ),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Add Before / After Photos'),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              _WorkflowBox(current.status),
-            ],
-          );
-        },
+                icon: const Icon(Icons.camera_alt_outlined),
+                label: const Text('Add Before / After Photos'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          _WorkflowBox(current.status),
+        ],
       ),
     );
   }
@@ -200,22 +212,31 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
     }
   }
 
-  void _updateTo(LocalIssueReport report, String status) {
-    final ok = DemoCivicStore.instance.updateStatus(
-      report,
-      status,
-      actor: UserProfileStore.instance.profile.name,
-      details: 'Worker updated status to $status',
+  Future<void> _updateTo(LocalIssueReport report, String status) async {
+    setState(() => _updating = true);
+
+    final profile = UserProfileStore.instance.profile;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+
+    final res = await FirestoreService.instance.updateReportStatus(
+      reportId: report.id,
+      newStatus: status,
+      changedByUid: currentUid,
+      changedByName: profile.name,
+      note: 'Worker updated status to $status',
     );
+
     if (!mounted) return;
-    if (ok) {
+    setState(() => _updating = false);
+
+    if (res != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Status updated to $status')),
       );
       Navigator.pop(context);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update status.')),
+        const SnackBar(content: Text('Could not update status. Please try again.')),
       );
     }
   }

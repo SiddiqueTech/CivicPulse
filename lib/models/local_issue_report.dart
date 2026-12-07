@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'issue_report_draft.dart';
 import 'report_history_entry.dart';
 
@@ -27,7 +29,30 @@ class LocalIssueReport {
     this.citizenEmail,
     this.citizenId,
     List<ReportHistoryEntry>? history,
-  }) : history = history ?? const [];
+  }) : history = history ?? <ReportHistoryEntry>[];
+
+  /// Current lifecycle status.
+  String status;
+
+  String? citizenName;
+  String? citizenEmail;
+  String? citizenId;
+  String? assignedTo;
+  String? assignedWorkerName;
+  String? department;
+  String? priority;
+  String? completionNote;
+
+  Uint8List? beforePhotoBytes;
+  Uint8List? afterPhotoBytes;
+  Uint8List? photoBytes;
+
+  DateTime? completedAt;
+  String? verifiedBy;
+  DateTime? verifiedAt;
+  String? rejectionReason;
+
+  final List<ReportHistoryEntry> history;
 
   final String id;
   final String category;
@@ -35,91 +60,147 @@ class LocalIssueReport {
   final String address;
   final DateTime createdAt;
 
-  /// Current lifecycle status: Reported, Verified, Assigned, Accepted,
-  /// In progress, Submitted for verification, Resolved, Rejected.
-  String status;
+  factory LocalIssueReport.fromDraft(
+      String id,
+      IssueReportDraft draft, {
+        String? citizenName,
+        String? citizenEmail,
+        String? citizenId,
+      }) {
+    final now = DateTime.now();
 
-  /// Name of the citizen who submitted this report.
-  String? citizenName;
+    return LocalIssueReport(
+      id: id,
+      category: draft.category,
+      description: draft.description,
+      address: draft.address,
+      createdAt: now,
+      photoBytes: draft.photoBytes,
+      citizenName: citizenName,
+      citizenEmail: citizenEmail,
+      citizenId: citizenId,
+      history: [
+        ReportHistoryEntry(
+          action: 'Reported by citizen',
+          timestamp: now,
+          actor: citizenName ?? 'Citizen',
+          details: 'Issue submitted via CivicPulse app',
+        ),
+      ],
+    );
+  }
 
-  /// Email of the citizen who submitted this report.
-  String? citizenEmail;
+  /// Creates a LocalIssueReport from a Firestore document.
+  ///
+  /// Reads fields from doc.data() so missing optional fields
+  /// do not throw a DocumentSnapshot field exception.
+  factory LocalIssueReport.fromFirestore(
+      QueryDocumentSnapshot<Object?> doc, {
+        required String citizenId,
+      }) {
+    final rawData = doc.data();
 
-  /// Unique citizen ID for ownership tracking (stable identifier).
-  String? citizenId;
+    final data = rawData is Map<String, dynamic>
+        ? rawData
+        : <String, dynamic>{};
 
-  /// Id or name of the assigned worker (legacy field, kept for compatibility).
-  String? assignedTo;
+    final rawLocation = data['location'];
 
-  /// Display name of the assigned worker.
-  String? assignedWorkerName;
+    final location = rawLocation is Map
+        ? rawLocation
+        : const <dynamic, dynamic>{};
 
-  /// Department responsible for this incident (Water, Electricity, etc.).
-  String? department;
+    return LocalIssueReport(
+      id: doc.id,
+      category: _stringValue(data['category']) ?? '',
+      description: _stringValue(data['description']) ?? '',
+      address: _stringValue(location['address']) ?? '',
+      createdAt: _parseTimestamp(data['createdAt']),
+      status: _stringValue(data['status']) ?? 'Reported',
+      assignedTo: data['assignedWorkerId']?.toString(),
+      assignedWorkerName:
+      _stringValue(data['assignedWorkerName']),
+      department: _stringValue(data['departmentId']),
+      citizenName: _stringValue(data['citizenName']),
+      citizenEmail: _stringValue(data['citizenEmail']),
+      citizenId: citizenId,
+      completionNote: _stringValue(data['completionNote']),
+      priority: _stringValue(data['priority']),
+      verifiedBy: _stringValue(data['verifiedBy']),
+      verifiedAt: _parseOptionalTimestamp(data['verifiedAt']),
+      rejectionReason: _stringValue(data['rejectionReason']),
+      history: _parseHistory(data['history']),
+    );
+  }
 
-  /// Priority level if set (Low, Medium, High, Critical).
-  String? priority;
-
-  /// Worker's completion note (set when submitting for verification).
-  String? completionNote;
-
-  /// Photo taken before work started (worker evidence).
-  Uint8List? beforePhotoBytes;
-
-  /// Photo taken after work completed (worker evidence).
-  Uint8List? afterPhotoBytes;
-
-  /// Citizen-submitted photo from the original report.
-  Uint8List? photoBytes;
-
-  /// When the worker marked the work as completed.
-  DateTime? completedAt;
-
-  /// Admin who verified/rejected the report or completion.
-  String? verifiedBy;
-
-  /// When verification happened.
-  DateTime? verifiedAt;
-
-  /// Reason for rejection (if the report or completion was rejected).
-  String? rejectionReason;
-
-  /// Audit trail of status and assignment changes.
-  final List<ReportHistoryEntry> history;
-
-  factory LocalIssueReport.fromDraft(String id, IssueReportDraft draft,
-      {String? citizenName, String? citizenEmail, String? citizenId}) =>
-      LocalIssueReport(
-        id: id,
-        category: draft.category,
-        description: draft.description,
-        address: draft.address,
-        createdAt: DateTime.now(),
-        photoBytes: draft.photoBytes,
-        citizenName: citizenName,
-        citizenEmail: citizenEmail,
-        citizenId: citizenId,
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: DateTime.now(),
-            actor: citizenName ?? 'Citizen',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-        ],
-      );
-
-  /// Adds an entry to the audit trail and notifies listeners via the store.
+  /// Adds an entry to the audit trail.
   void addHistoryEntry(ReportHistoryEntry entry) {
-    history.add(ReportHistoryEntry(
-      action: entry.action,
-      timestamp: entry.timestamp,
-      actor: entry.actor,
-      details: entry.details,
-      reportId: id,
-    ));
+    history.add(
+      ReportHistoryEntry(
+        action: entry.action,
+        timestamp: entry.timestamp,
+        actor: entry.actor,
+        details: entry.details,
+        reportId: id,
+      ),
+    );
   }
 
   @override
   String toString() => 'LocalIssueReport($id, $category, $status)';
+
+  static String? _stringValue(dynamic value) {
+    if (value is String) return value;
+    return null;
+  }
+
+  static DateTime _parseTimestamp(dynamic value) {
+    return _parseOptionalTimestamp(value) ?? DateTime.now();
+  }
+
+  static DateTime? _parseOptionalTimestamp(dynamic value) {
+    if (value is DateTime) return value;
+
+    if (value is Timestamp) {
+      return value.toDate();
+    }
+
+    if (value is int) {
+      return DateTime.fromMillisecondsSinceEpoch(value);
+    }
+
+    if (value is double) {
+      return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+    }
+
+    return null;
+  }
+
+  static List<ReportHistoryEntry> _parseHistory(dynamic value) {
+    if (value is! List) {
+      return <ReportHistoryEntry>[];
+    }
+
+    final parsedEntries = <ReportHistoryEntry>[];
+
+    for (final entry in value) {
+      if (entry is! Map) continue;
+
+      try {
+        parsedEntries.add(
+          ReportHistoryEntry(
+            action: _stringValue(entry['action']) ?? '',
+            timestamp: _parseTimestamp(entry['timestamp']),
+            actor: _stringValue(entry['actor']),
+            details: _stringValue(entry['details']),
+            reportId: _stringValue(entry['reportId']),
+          ),
+        );
+      } catch (error) {
+        // Ignore an invalid history entry.
+      }
+    }
+
+    return parsedEntries;
+  }
 }

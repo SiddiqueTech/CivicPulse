@@ -1,10 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/local_issue_report.dart';
 import '../../models/report_history_entry.dart';
-import '../../services/demo_civic_store.dart';
+import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
@@ -12,18 +14,59 @@ import 'accept_reject_task_screen.dart';
 import 'submit_work_verification_screen.dart';
 import 'update_task_status_screen.dart';
 import 'work_evidence_screen.dart';
-import 'worker_profile_screen.dart';
 
-/// Complete task information for a worker, with status-appropriate actions.
+/// Complete task information for a worker, connected to Cloud Firestore.
 class WorkerTaskDetailsScreen extends StatelessWidget {
   const WorkerTaskDetailsScreen({super.key, required this.report});
 
   final LocalIssueReport report;
 
+  DateTime _safeDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
+  }
+
+  String? _safeString(dynamic value) {
+    if (value == null) return null;
+    final s = value.toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  Map<String, dynamic> _safeMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return <String, dynamic>{};
+  }
+
+  ReportHistoryEntry _historyFromDoc(DocumentSnapshot doc) {
+    final data = _safeMap(doc.data());
+    final oldStatus = _safeString(data['oldStatus']);
+    final newStatus = _safeString(data['newStatus']);
+    final note = _safeString(data['note']);
+
+    String action;
+    if (oldStatus != null && newStatus != null) {
+      action = '$oldStatus → $newStatus';
+    } else {
+      action = newStatus ?? 'Report updated';
+    }
+
+    return ReportHistoryEntry(
+      action: action,
+      timestamp: _safeDate(data['createdAt']),
+      actor: _safeString(data['changedByUid']),
+      details: note,
+      reportId: _safeString(data['reportId']) ?? report.id,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = UserProfileStore.instance.profile;
     final isAuthorized = profile.canAccessWorkerScreens;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
 
     if (!isAuthorized) {
       return _UnauthorizedScreen(
@@ -35,189 +78,203 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
       );
     }
 
-    // Workers can only see tasks assigned to them.
-    final isAssigned = report.assignedTo == profile.name ||
+    // Workers can see tasks assigned to them by UID or worker name.
+    final isAssigned = report.assignedTo == currentUid ||
+        report.assignedTo == profile.name ||
         report.assignedWorkerName == profile.name;
+
+    if (!isAssigned) {
+      return _NotAssignedScreen(
+        report: report,
+        onBack: () => Navigator.pop(context),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Task Details'),
         actions: const [ThemeToggleButton()],
       ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final store = DemoCivicStore.instance;
-          final current = store.reports.firstWhere(
-            (r) => r.id == report.id,
-            orElse: () => report,
-          );
-
-          if (!isAssigned) {
-            return _NotAssignedScreen(
-              report: current,
-              onBack: () => Navigator.pop(context),
-            );
-          }
-
-          return ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              _StatusBadge(status: current.status),
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Incident',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1,
-                          color: context.palette.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        current.description,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: context.palette.textPrimary,
-                            ),
-                      ),
-                      const SizedBox(height: 12),
-                      _DetailRow(
-                        icon: Icons.category_outlined,
-                        label: 'Category',
-                        value: current.category,
-                      ),
-                      _DetailRow(
-                        icon: Icons.location_on_outlined,
-                        label: 'Location',
-                        value: current.address,
-                      ),
-                      _DetailRow(
-                        icon: Icons.assignment_outlined,
-                        label: 'Department',
-                        value: current.department ?? 'Not assigned',
-                      ),
-                      _DetailRow(
-                        icon: Icons.flag_outlined,
-                        label: 'Priority',
-                        value: current.priority ?? 'Not set',
-                      ),
-                      _DetailRow(
-                        icon: Icons.event_outlined,
-                        label: 'Submitted',
-                        value: _formatDate(current.createdAt),
-                      ),
-                      _DetailRow(
-                        icon: Icons.person_outline,
-                        label: 'Assigned To',
-                        value: current.assignedWorkerName ??
-                            current.assignedTo ??
-                            'Unassigned',
-                      ),
-                      _DetailRow(
-                        icon: Icons.schedule_outlined,
-                        label: 'Current Status',
-                        value: current.status,
-                      ),
-                      if (current.completionNote != null) ...[
-                        const SizedBox(height: 12),
-                        const Divider(height: 1),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Worker Completion Note',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1,
-                            color: context.palette.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          current.completionNote!,
-                          style: TextStyle(
-                            color: context.palette.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (current.photoBytes != null) ...[
-                Card(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Citizen-submitted Photo',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: context.palette.textPrimary,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.memory(
-                          current.photoBytes!,
-                          height: 200,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (current.beforePhotoBytes != null ||
-                  current.afterPhotoBytes != null) ...[
-                _EvidenceRow(
-                  label: 'Before Work',
-                  imageBytes: current.beforePhotoBytes,
-                ),
-                const SizedBox(height: 10),
-                _EvidenceRow(
-                  label: 'After Work',
-                  imageBytes: current.afterPhotoBytes,
-                ),
-                const SizedBox(height: 16),
-              ],
-              Text(
-                'Status History',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          _StatusBadge(status: report.status),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Incident',
+                    style: TextStyle(
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
+                      letterSpacing: 1,
+                      color: context.palette.primary,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    report.description,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DetailRow(
+                    icon: Icons.category_outlined,
+                    label: 'Category',
+                    value: report.category,
+                  ),
+                  _DetailRow(
+                    icon: Icons.location_on_outlined,
+                    label: 'Location',
+                    value: report.address,
+                  ),
+                  _DetailRow(
+                    icon: Icons.assignment_outlined,
+                    label: 'Department',
+                    value: report.department ?? 'Not assigned',
+                  ),
+                  _DetailRow(
+                    icon: Icons.flag_outlined,
+                    label: 'Priority',
+                    value: report.priority ?? 'Not set',
+                  ),
+                  _DetailRow(
+                    icon: Icons.event_outlined,
+                    label: 'Submitted',
+                    value: _formatDate(report.createdAt),
+                  ),
+                  _DetailRow(
+                    icon: Icons.person_outline,
+                    label: 'Assigned To',
+                    value: report.assignedWorkerName ??
+                        report.assignedTo ??
+                        'Unassigned',
+                  ),
+                  _DetailRow(
+                    icon: Icons.schedule_outlined,
+                    label: 'Current Status',
+                    value: report.status,
+                  ),
+                  if (report.completionNote != null) ...[
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Worker Completion Note',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                        color: context.palette.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      report.completionNote!,
+                      style: TextStyle(
+                        color: context.palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 10),
-              if (current.history.isEmpty)
-                Text(
-                  'No history yet.',
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (report.photoBytes != null) ...[
+            Card(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Citizen-submitted Photo',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: context.palette.textPrimary,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      report.photoBytes!,
+                      height: 200,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (report.beforePhotoBytes != null ||
+              report.afterPhotoBytes != null) ...[
+            _EvidenceRow(
+              label: 'Before Work',
+              imageBytes: report.beforePhotoBytes,
+            ),
+            const SizedBox(height: 10),
+            _EvidenceRow(
+              label: 'After Work',
+              imageBytes: report.afterPhotoBytes,
+            ),
+            const SizedBox(height: 16),
+          ],
+          Text(
+            'Status History',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: context.palette.textPrimary,
+                ),
+          ),
+          const SizedBox(height: 10),
+          StreamBuilder<QuerySnapshot>(
+            stream: FirestoreService.instance.getHistoryByReport(report.id),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+              }
+
+              final docs = snapshot.data?.docs ?? [];
+              final entries = docs.map(_historyFromDoc).toList();
+
+              // Sort in memory by timestamp
+              entries.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+              if (entries.isEmpty) {
+                return Text(
+                  'No history recorded yet.',
                   style: TextStyle(color: context.palette.textMuted),
-                )
-              else
-                ...current.history.reversed.map(
-                    (entry) => _HistoryEntry(entry: entry)),
-              const SizedBox(height: 22),
-              _ActionButtons(report: current),
-            ],
-          );
-        },
+                );
+              }
+
+              return Column(
+                children: entries
+                    .map((entry) => _HistoryEntry(entry: entry))
+                    .toList(),
+              );
+            },
+          ),
+          const SizedBox(height: 22),
+          _ActionButtons(report: report),
+        ],
       ),
     );
   }
@@ -409,7 +466,10 @@ class _ActionButtons extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (report.status == 'Assigned' || report.status == 'Accepted' || report.status == 'In progress' || report.status == 'Rejected') ...[
+        if (report.status == 'Assigned' ||
+            report.status == 'Accepted' ||
+            report.status == 'In progress' ||
+            report.status == 'Rejected') ...[
           SizedBox(
             width: double.infinity,
             height: 50,
@@ -532,7 +592,8 @@ class _UnauthorizedScreen extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               height: 50,
-              child: ElevatedButton(onPressed: onBack, child: const Text('Back')),
+              child:
+                  ElevatedButton(onPressed: onBack, child: const Text('Back')),
             ),
           ],
         ),
@@ -583,7 +644,8 @@ class _NotAssignedScreen extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               height: 50,
-              child: ElevatedButton(onPressed: onBack, child: const Text('Back')),
+              child:
+                  ElevatedButton(onPressed: onBack, child: const Text('Back')),
             ),
           ],
         ),

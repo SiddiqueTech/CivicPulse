@@ -1,18 +1,17 @@
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/local_issue_report.dart';
 import '../../models/report_history_entry.dart';
-import '../../services/demo_civic_store.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
-import 'verify_reject_report_screen.dart';
 import 'assign_incident_screen.dart';
 import 'verify_completed_work_screen.dart';
+import 'verify_reject_report_screen.dart';
 
-/// Complete incident information for Admin with state-appropriate actions:
-/// verify/reject, assign to worker, or verify completed work.
+/// Complete incident information for an Admin with status-appropriate actions.
 class AdminIncidentDetailsScreen extends StatefulWidget {
   const AdminIncidentDetailsScreen({super.key, required this.report});
 
@@ -23,7 +22,140 @@ class AdminIncidentDetailsScreen extends StatefulWidget {
       _AdminIncidentDetailsScreenState();
 }
 
-class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen> {
+class _AdminIncidentDetailsScreenState
+    extends State<AdminIncidentDetailsScreen> {
+  late final String _reportId;
+
+  @override
+  void initState() {
+    super.initState();
+    _reportId = widget.report.id;
+  }
+
+  DateTime _readDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return DateTime.now();
+  }
+
+  String? _readString(dynamic value) {
+    if (value == null) return null;
+    final result = value.toString().trim();
+    return result.isEmpty ? null : result;
+  }
+
+  LocalIssueReport _convertReport(
+      QueryDocumentSnapshot document,
+      ) {
+    final rawData = document.data();
+    final data = rawData is Map<String, dynamic>
+        ? rawData
+        : <String, dynamic>{};
+
+    final rawLocation = data['location'];
+    final location = rawLocation is Map
+        ? Map<String, dynamic>.from(rawLocation)
+        : <String, dynamic>{};
+
+    final completedAtValue = data['completedAt'];
+    final verifiedAtValue = data['verifiedAt'];
+
+    final assignedWorkerId = _readString(data['assignedWorkerId']);
+
+    final completionNote = _readString(data['completionNote']);
+
+    return LocalIssueReport(
+      id: _readString(data['reportId']) ?? document.id,
+      category: _readString(data['category']) ?? '',
+      description: _readString(data['description']) ?? '',
+      address: _readString(
+        location['address'] ?? data['address'],
+      ) ??
+          '',
+      createdAt: _readDate(data['createdAt']),
+      status: _readString(data['status']) ?? 'Reported',
+      assignedTo: assignedWorkerId,
+      assignedWorkerName:
+      _readString(data['assignedWorkerName']) ??
+          (assignedWorkerId == null ? null : 'Worker'),
+      department: _readString(
+        data['departmentId'] ?? data['department'],
+      ),
+
+      // Priority is optional and is safely read from the document data map.
+      priority: _readString(data['priority']),
+
+      completionNote: completionNote ??
+          (completedAtValue == null ? null : 'Completed'),
+
+      // Photos are stored locally on the Worker phone, not in Firestore.
+      beforePhotoBytes: null,
+      afterPhotoBytes: null,
+      photoBytes: null,
+
+      completedAt: completedAtValue == null
+          ? null
+          : _readDate(completedAtValue),
+      verifiedBy: _readString(data['verifiedBy']),
+      verifiedAt: verifiedAtValue == null
+          ? null
+          : _readDate(verifiedAtValue),
+      rejectionReason: _readString(data['rejectionReason']),
+      citizenName: _readString(data['citizenName']),
+      citizenEmail: _readString(data['citizenEmail']),
+      citizenId: _readString(data['citizenId']),
+
+      // Audit history is loaded separately from report_history.
+      history: const [],
+    );
+  }
+
+  Stream<QuerySnapshot> _historyStream() {
+    return FirebaseFirestore.instance
+        .collection('report_history')
+        .where('reportId', isEqualTo: _reportId)
+        .orderBy('createdAt')
+        .snapshots();
+  }
+
+  List<ReportHistoryEntry> _convertHistory(QuerySnapshot snapshot) {
+    final entries = <ReportHistoryEntry>[];
+
+    for (final document in snapshot.docs) {
+      final rawData = document.data();
+      if (rawData is! Map<String, dynamic>) continue;
+
+      final oldStatus = _readString(rawData['oldStatus']);
+      final newStatus = _readString(rawData['newStatus']);
+      final note = _readString(rawData['note']);
+
+      String action;
+      if (oldStatus != null && newStatus != null) {
+        action = '$oldStatus → $newStatus';
+      } else {
+        action = newStatus ?? 'Report updated';
+      }
+
+      entries.add(
+        ReportHistoryEntry(
+          action: action,
+          timestamp: _readDate(rawData['createdAt']),
+          actor: _readString(rawData['changedByUid']),
+          details: note,
+          reportId: _readString(rawData['reportId']) ?? _reportId,
+        ),
+      );
+    }
+
+    return entries;
+  }
+
+  String _formatDate(DateTime dt) {
+    return '${dt.day}/${dt.month}/${dt.year} '
+        '${dt.hour.toString().padLeft(2, '0')}:'
+        '${dt.minute.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -31,14 +163,42 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
         title: const Text('Incident Details'),
         actions: const [ThemeToggleButton()],
       ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final store = DemoCivicStore.instance;
-          final current = store.reports.firstWhere(
-            (r) => r.id == widget.report.id,
-            orElse: () => widget.report,
-          );
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirestoreService.instance.getAllReports(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return _ErrorState(
+              message: 'Unable to load incident: ${snapshot.error}',
+            );
+          }
+
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(child: Text('No reports found'));
+          }
+
+          LocalIssueReport? current;
+
+          for (final document in snapshot.data!.docs) {
+            try {
+              final report = _convertReport(document);
+              if (report.id == _reportId) {
+                current = report;
+                break;
+              }
+            } catch (error) {
+              debugPrint(
+                'Unable to read report ${document.id}: $error',
+              );
+            }
+          }
+
+          if (current == null) {
+            return const Center(child: Text('Report not found'));
+          }
 
           return ListView(
             padding: const EdgeInsets.all(18),
@@ -52,7 +212,7 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Incident Report',
+                        'Incident',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
@@ -64,9 +224,9 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
                       Text(
                         current.description,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: context.palette.textPrimary,
-                            ),
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _DetailRow(
@@ -80,9 +240,9 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
                         value: current.address,
                       ),
                       _DetailRow(
-                        icon: Icons.departure_board_outlined,
-                        label: 'Status',
-                        value: current.status,
+                        icon: Icons.assignment_outlined,
+                        label: 'Department',
+                        value: current.department ?? 'Not assigned',
                       ),
                       _DetailRow(
                         icon: Icons.flag_outlined,
@@ -96,72 +256,33 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
                       ),
                       _DetailRow(
                         icon: Icons.person_outline,
+                        label: 'Citizen',
+                        value: current.citizenName ?? 'Citizen',
+                      ),
+                      _DetailRow(
+                        icon: Icons.person_outline,
                         label: 'Assigned To',
                         value: current.assignedWorkerName ??
                             current.assignedTo ??
                             'Unassigned',
                       ),
                       _DetailRow(
-                        icon: Icons.work_outline,
-                        label: 'Department',
-                        value: current.department ?? 'Not assigned',
+                        icon: Icons.schedule_outlined,
+                        label: 'Current Status',
+                        value: current.status,
                       ),
-                      if (current.rejectionReason != null) ...[
-                        const Divider(height: 24),
+                      if (current.rejectionReason != null)
                         _DetailRow(
-                          icon: Icons.error_outline,
+                          icon: Icons.info_outline,
                           label: 'Rejection Reason',
                           value: current.rejectionReason!,
                         ),
-                      ],
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              if (current.photoBytes != null) ...[
-                Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Citizen-submitted Photo',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: context.palette.textPrimary,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.memory(
-                          current.photoBytes!,
-                          height: 200,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (current.beforePhotoBytes != null ||
-                  current.afterPhotoBytes != null) ...[
-                _EvidenceRow(
-                  label: 'Worker Before-work Photo',
-                  imageBytes: current.beforePhotoBytes,
-                ),
-                const SizedBox(height: 10),
-                _EvidenceRow(
-                  label: 'Worker After-work Photo',
-                  imageBytes: current.afterPhotoBytes,
-                ),
-                const SizedBox(height: 16),
-              ],
+
               if (current.completionNote != null) ...[
                 Card(
                   child: Padding(
@@ -191,21 +312,63 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
                 ),
                 const SizedBox(height: 16),
               ],
+
               Text(
                 'Incident History',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: context.palette.textPrimary,
+                ),
               ),
               const SizedBox(height: 10),
-              if (current.history.isEmpty)
-                Text(
-                  'No history yet.',
-                  style: TextStyle(color: context.palette.textMuted),
-                )
-              else
-                ...current.history.reversed.map((entry) => _HistoryEntry(entry: entry)),
+
+              StreamBuilder<QuerySnapshot>(
+                stream: _historyStream(),
+                builder: (context, historySnapshot) {
+                  if (historySnapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  if (historySnapshot.hasError) {
+                    return Text(
+                      'Unable to load history: ${historySnapshot.error}',
+                      style: const TextStyle(color: Colors.red),
+                    );
+                  }
+
+                  if (!historySnapshot.hasData ||
+                      historySnapshot.data!.docs.isEmpty) {
+                    return Text(
+                      'No history yet.',
+                      style: TextStyle(
+                        color: context.palette.textMuted,
+                      ),
+                    );
+                  }
+
+                  final entries = _convertHistory(historySnapshot.data!);
+
+                  if (entries.isEmpty) {
+                    return Text(
+                      'No history yet.',
+                      style: TextStyle(
+                        color: context.palette.textMuted,
+                      ),
+                    );
+                  }
+
+                  return Column(
+                    children: entries.reversed
+                        .map((entry) => _HistoryEntry(entry: entry))
+                        .toList(),
+                  );
+                },
+              ),
+
               const SizedBox(height: 22),
               _ActionButtons(report: current),
             ],
@@ -214,9 +377,6 @@ class _AdminIncidentDetailsScreenState extends State<AdminIncidentDetailsScreen>
       ),
     );
   }
-
-  String _formatDate(DateTime dt) =>
-      '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 }
 
 class _StatusBadge extends StatelessWidget {
@@ -227,12 +387,16 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _statusColor(status);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.5), width: 1),
+        border: Border.all(
+          color: color.withValues(alpha: 0.5),
+          width: 1,
+        ),
       ),
       child: Text(
         status,
@@ -281,6 +445,7 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -291,7 +456,6 @@ class _DetailRow extends StatelessWidget {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   label,
@@ -319,28 +483,6 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-class _EvidenceRow extends StatelessWidget {
-  final String label;
-  final Uint8List? imageBytes;
-
-  const _EvidenceRow({required this.label, this.imageBytes});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      child: ListTile(
-        leading: Icon(Icons.photo_camera_outlined, color: colors.primary),
-        title: Text(label),
-        subtitle: Text(imageBytes != null ? 'Photo available' : 'No photo'),
-        trailing: imageBytes != null
-            ? const Icon(Icons.check_circle, color: Colors.green)
-            : const Icon(Icons.cancel_outlined, color: Colors.grey),
-      ),
-    );
-  }
-}
-
 class _HistoryEntry extends StatelessWidget {
   final ReportHistoryEntry entry;
 
@@ -349,6 +491,7 @@ class _HistoryEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -361,7 +504,11 @@ class _HistoryEntry extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Center(
-              child: Icon(Icons.circle, size: 10, color: colors.primary),
+              child: Icon(
+                Icons.circle,
+                size: 10,
+                color: colors.primary,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -380,8 +527,8 @@ class _HistoryEntry extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${entry.dateOnly} ${entry.shortTimestamp}'
-                  + (entry.actor != null ? ' · ${entry.actor}' : '')
-                  + (entry.details != null ? ' · ${entry.details}' : ''),
+                      '${entry.actor != null ? " · ${entry.actor}" : ""}'
+                      '${entry.details != null ? " · ${entry.details}" : ""}',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: colors.textMuted,
@@ -422,7 +569,9 @@ class _ActionButtons extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        if (report.status == 'Verified' || report.status == 'Reported') ...[
+
+        // Assignment is allowed only after the report is verified.
+        if (report.status == 'Verified') ...[
           SizedBox(
             width: double.infinity,
             height: 50,
@@ -439,6 +588,7 @@ class _ActionButtons extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
+
         if (report.status == 'Submitted for verification') ...[
           SizedBox(
             width: double.infinity,
@@ -456,7 +606,8 @@ class _ActionButtons extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        if (report.status == 'Resolved') ...[
+
+        if (report.status == 'Resolved')
           SizedBox(
             width: double.infinity,
             height: 50,
@@ -466,8 +617,27 @@ class _ActionButtons extends StatelessWidget {
               label: const Text('Already Resolved'),
             ),
           ),
-        ],
       ],
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  final String message;
+
+  const _ErrorState({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.red),
+        ),
+      ),
     );
   }
 }

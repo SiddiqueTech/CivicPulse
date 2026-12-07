@@ -1,0 +1,303 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ============ Helper functions ============
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true;
+    }
+
+    function callerUid() {
+      return request.auth.uid;
+    }
+
+    function callerProfileExists() {
+      return exists(
+        /databases/$(database)/documents/users/$(callerUid())
+      );
+    }
+
+    function callerProfile() {
+      return get(
+        /databases/$(database)/documents/users/$(callerUid())
+      ).data;
+    }
+
+    function isAdmin() {
+      return isVerified()
+        && callerProfileExists()
+        && callerProfile().role == 'Admin'
+        && callerProfile().adminAuthorized == true;
+    }
+
+    function isApprovedWorker() {
+      return isVerified()
+        && callerProfileExists()
+        && callerProfile().role == 'Worker'
+        && callerProfile().workerApproved == true;
+    }
+
+    function protectedProfileFields() {
+      return [
+        'role',
+        'adminAuthorized',
+        'workerApproved',
+        'status',
+        'uid'
+      ];
+    }
+
+    function workerEditableReportFields() {
+      return ['status', 'updatedAt'];
+    }
+
+    // Workers can only move reports through these transitions.
+    function isValidWorkerStatusTransition(before, after) {
+      return before.status is string
+        && after.status is string
+        && (
+          (before.status == 'Assigned'
+            && after.status == 'Accepted')
+          ||
+          (before.status == 'Accepted'
+            && after.status == 'In progress')
+          ||
+          (before.status == 'In progress'
+            && after.status == 'Submitted for verification')
+        );
+    }
+
+    function isReportParticipant(reportData) {
+      return reportData.citizenId == callerUid()
+        || isAdmin()
+        || (
+          isApprovedWorker()
+          && reportData.assignedWorkerId == callerUid()
+        );
+    }
+
+    function isHistoryCreator(reportData) {
+      return isAdmin()
+        || (
+          isApprovedWorker()
+          && reportData.assignedWorkerId == callerUid()
+        );
+    }
+
+    // ============ Users collection ============
+
+    match /users/{uid} {
+
+      // Read own profile or read other profiles as admin.
+      allow read: if isSignedIn()
+        && (
+          request.auth.uid == uid
+          || (
+            callerProfileExists()
+            && isAdmin()
+          )
+        );
+
+      // Self-registration: Citizen or Worker only.
+      // Admin privileges cannot be granted through signup.
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['Citizen', 'Worker']
+        && request.resource.data.get('adminAuthorized', false) == false
+        && request.resource.data.get('workerApproved', false) == false;
+
+      // Admin can provision profiles.
+      allow create: if isAdmin();
+
+      // Users can update their own non-protected profile fields.
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(protectedProfileFields());
+
+      // Admin can update profiles.
+      allow update: if isAdmin()
+        && request.resource.data.uid == resource.data.uid;
+
+      // Only admin can delete profiles.
+      allow delete: if isAdmin();
+    }
+
+    // ============ Departments collection ============
+
+    match /departments/{departmentId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ============ Reports collection ============
+
+    match /reports/{reportId} {
+
+      // Citizens read their own reports.
+      // Workers read assigned reports.
+      // Admins read all reports.
+      allow read: if isVerified()
+        && (
+          resource.data.citizenId == callerUid()
+          || isAdmin()
+          || (
+            isApprovedWorker()
+            && resource.data.assignedWorkerId == callerUid()
+          )
+        );
+
+      // Only verified Citizens can create their own reports.
+      allow create: if isVerified()
+        && callerProfileExists()
+        && callerProfile().role == 'Citizen'
+        && request.resource.data.citizenId == callerUid()
+        && request.resource.data.status == 'Reported'
+        && request.resource.data.assignedWorkerId == null;
+
+      // Admin can update reports.
+      // Assigned approved workers can update workflow fields only.
+      allow update: if isVerified()
+        && (
+          isAdmin()
+          || (
+            isApprovedWorker()
+            && resource.data.assignedWorkerId == callerUid()
+            && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(workerEditableReportFields())
+            && isValidWorkerStatusTransition(
+              resource.data,
+              request.resource.data
+            )
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ============ Assignments collection ============
+
+    match /assignments/{assignmentId} {
+
+      // Workers read their own assignments; admins read all.
+      allow read: if isVerified()
+        && (
+          resource.data.workerId == callerUid()
+          || isAdmin()
+        );
+
+      // Only admins manage assignments.
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ============ Notifications collection ============
+
+    match /notifications/{notificationId} {
+
+      // Read own notifications or admin notifications.
+      allow read: if isVerified()
+        && (
+          resource.data.recipientUid == callerUid()
+          || isAdmin()
+        );
+
+      // Admin can notify any user.
+      // Other users can create notifications for themselves only.
+      allow create: if isVerified()
+        && (
+          isAdmin()
+          || request.resource.data.recipientUid == callerUid()
+        );
+
+      // Only isRead can be changed by recipient or admin.
+      allow update: if isVerified()
+        && (
+          resource.data.recipientUid == callerUid()
+          || isAdmin()
+        )
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead is bool;
+
+      allow delete: if isAdmin();
+    }
+
+    // ============ Report history collection ============
+
+    match /report_history/{historyId} {
+
+      // Read history only if the caller can access its report.
+      allow read: if isVerified()
+        && exists(
+          /databases/$(database)/documents/reports/$(resource.data.reportId)
+        )
+        && isReportParticipant(
+          get(
+            /databases/$(database)/documents/reports/$(resource.data.reportId)
+          ).data
+        );
+
+      // Only admin or assigned approved worker can create history.
+      allow create: if isVerified()
+        && request.resource.data.changedByUid == callerUid()
+        && request.resource.data.reportId is string
+        && request.resource.data.changedByUid is string
+        && request.resource.data.oldStatus is string
+        && request.resource.data.newStatus is string
+        && request.resource.data.oldStatus in [
+          'Reported',
+          'Verified',
+          'Assigned',
+          'Accepted',
+          'In progress',
+          'Submitted for verification',
+          'Resolved',
+          'Rejected'
+        ]
+        && request.resource.data.newStatus in [
+          'Reported',
+          'Verified',
+          'Assigned',
+          'Accepted',
+          'In progress',
+          'Submitted for verification',
+          'Resolved',
+          'Rejected'
+        ]
+        && exists(
+          /databases/$(database)/documents/reports/$(request.resource.data.reportId)
+        )
+        && isHistoryCreator(
+          get(
+            /databases/$(database)/documents/reports/$(request.resource.data.reportId)
+          ).data
+        )
+        && (
+          isAdmin()
+          || get(
+            /databases/$(database)/documents/reports/$(request.resource.data.reportId)
+          ).data.status == request.resource.data.newStatus
+        );
+
+      // Only admins can update or delete history.
+      allow update, delete: if isAdmin();
+    }
+
+    // ============ Deny everything else ============
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

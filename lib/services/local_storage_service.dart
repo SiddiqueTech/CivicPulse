@@ -28,6 +28,8 @@ class LocalStorageService {
   static const String _keyWorkers = 'civic_pulse_workers';
   static const String _keyReports = 'civic_pulse_reports';
   static const String _keyPendingWorkers = 'civic_pulse_pending_workers';
+  static const String _keyOnboardingCompleted =
+      'civic_pulse_onboarding_completed';
 
   SharedPreferences? _prefs;
 
@@ -125,32 +127,51 @@ class LocalStorageService {
   }
 
   // -----------------------------------------------------------------------
+  // Onboarding
+  // -----------------------------------------------------------------------
+
+  /// Whether the first-launch onboarding carousel has already been completed.
+  ///
+  /// Defaults to `false`, so a fresh install (or cleared app data) always
+  /// plays Splash -> Onboarding 1 -> 2 -> 3 -> Login exactly once, while a
+  /// returning user skips straight to Login.
+  bool get hasCompletedOnboarding =>
+      _prefs?.getBool(_keyOnboardingCompleted) ?? false;
+
+  /// Persist that onboarding finished so returning users do not see it again.
+  Future<void> markOnboardingCompleted() async {
+    final prefs = _p;
+    if (prefs == null) return;
+    await prefs.setBool(_keyOnboardingCompleted, true);
+  }
+
+  // -----------------------------------------------------------------------
   // Serialization helpers
   // -----------------------------------------------------------------------
 
   /// Serialize a [Worker] to a JSON-compatible map.
   static Map<String, dynamic> workerToJson(Worker w) => <String, dynamic>{
-        'id': w.id,
-        'name': w.name,
-        'email': w.email,
-        'department': w.department,
-        'status': w.status,
-        'assignedTaskCount': w.assignedTaskCount,
-        'completedTaskCount': w.completedTaskCount,
-        'phone': w.phone,
-      };
+    'id': w.id,
+    'name': w.name,
+    'email': w.email,
+    'department': w.department,
+    'status': w.status,
+    'assignedTaskCount': w.assignedTaskCount,
+    'completedTaskCount': w.completedTaskCount,
+    'phone': w.phone,
+  };
 
   /// Deserialize a [Worker] from a JSON-compatible map.
   static Worker workerFromJson(Map<String, dynamic> json) => Worker(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        email: json['email'] as String,
-        department: json['department'] as String? ?? '',
-        status: json['status'] as String? ?? 'pending',
-        assignedTaskCount: json['assignedTaskCount'] as int? ?? 0,
-        completedTaskCount: json['completedTaskCount'] as int? ?? 0,
-        phone: json['phone'] as String?,
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    email: json['email'] as String,
+    department: json['department'] as String? ?? '',
+    status: json['status'] as String? ?? 'pending',
+    assignedTaskCount: json['assignedTaskCount'] as int? ?? 0,
+    completedTaskCount: json['completedTaskCount'] as int? ?? 0,
+    phone: json['phone'] as String?,
+  );
 
   /// Serialize a [ReportHistoryEntry] to a JSON-compatible map.
   static Map<String, dynamic> historyEntryToJson(ReportHistoryEntry e) =>
@@ -173,7 +194,8 @@ class LocalStorageService {
       );
 
   /// Serialize a [LocalIssueReport] to a JSON-compatible map (without photos).
-  static Map<String, dynamic> reportToJson(LocalIssueReport r) => <String, dynamic>{
+  static Map<String, dynamic> reportToJson(LocalIssueReport r) =>
+      <String, dynamic>{
         'id': r.id,
         'category': r.category,
         'description': r.description,
@@ -209,20 +231,19 @@ class LocalStorageService {
         department: json['department'] as String?,
         priority: json['priority'] as String?,
         completionNote: json['completionNote'] as String?,
-        completedAt:
-            json['completedAt'] != null
-                ? DateTime.parse(json['completedAt'] as String)
-                : null,
+        completedAt: json['completedAt'] != null
+            ? DateTime.parse(json['completedAt'] as String)
+            : null,
         verifiedBy: json['verifiedBy'] as String?,
-        verifiedAt:
-            json['verifiedAt'] != null
-                ? DateTime.parse(json['verifiedAt'] as String)
-                : null,
+        verifiedAt: json['verifiedAt'] != null
+            ? DateTime.parse(json['verifiedAt'] as String)
+            : null,
         rejectionReason: json['rejectionReason'] as String?,
         citizenName: json['citizenName'] as String?,
         citizenEmail: json['citizenEmail'] as String?,
         citizenId: json['citizenId'] as String?,
-        history: (json['history'] as List<dynamic>?)
+        history:
+            (json['history'] as List<dynamic>?)
                 ?.map((e) => historyEntryFromJson(e as Map<String, dynamic>))
                 .toList() ??
             [],

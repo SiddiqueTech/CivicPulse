@@ -1,391 +1,418 @@
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../models/worker.dart';
-import '../../services/demo_civic_store.dart';
-import '../../theme/app_palette.dart';
+import '../../services/firestore_service.dart';
 import '../../widgets/theme_toggle_button.dart';
 
-/// Admin assigns a verified incident to a suitable worker.
-///
-/// Workers are filtered by department matching the incident's department.
-/// Current workload is shown. Only approved workers can be assigned.
 class AssignIncidentScreen extends StatefulWidget {
-  const AssignIncidentScreen({super.key, required this.report});
+  const AssignIncidentScreen({
+    super.key,
+    required this.report,
+  });
 
   final LocalIssueReport report;
 
   @override
-  State<AssignIncidentScreen> createState() => _AssignIncidentScreenState();
+  State<AssignIncidentScreen> createState() =>
+      _AssignIncidentScreenState();
 }
 
 class _AssignIncidentScreenState extends State<AssignIncidentScreen> {
-  Worker? _selectedWorker;
+  String? _selectedWorkerId;
+  bool _isAssigning = false;
+
+  final FirestoreService _service = FirestoreService.instance;
+
+  static const Map<String, String> _departmentNames = {
+    'water': 'Water Supply',
+    'gas': 'Gas',
+    'electricity': 'Electricity',
+    'sanitation': 'Sanitation',
+    'roads': 'Roads',
+  };
+
+  String get _departmentId {
+    const validIds = [
+      'water',
+      'gas',
+      'electricity',
+      'sanitation',
+      'roads',
+    ];
+
+    final department =
+    widget.report.department?.trim().toLowerCase();
+
+    if (department != null && validIds.contains(department)) {
+      return department;
+    }
+
+    return _service.categoryToDepartmentId(
+      widget.report.category,
+    );
+  }
+
+  String get _departmentName {
+    return _departmentNames[_departmentId] ??
+        widget.report.category;
+  }
+
+  String _normalize(String value) {
+    return value.trim().toLowerCase().replaceAll('_', ' ');
+  }
+
+  bool _isApproved(Map<String, dynamic> data) {
+    final status = _normalize(
+      (data['status'] ?? '').toString(),
+    );
+
+    return data['workerApproved'] == true ||
+        status == 'approved' ||
+        status == 'active';
+  }
+
+  bool _belongsToDepartment(Map<String, dynamic> data) {
+    final departments = [
+      data['departmentId'],
+      data['department'],
+      data['departmentName'],
+    ];
+
+    final expectedId = _normalize(_departmentId);
+    final expectedName = _normalize(_departmentName);
+
+    return departments.any((value) {
+      if (value == null) return false;
+
+      final department = _normalize(value.toString());
+
+      return department == expectedId ||
+          department == expectedName;
+    });
+  }
+
+  String _workerName(Map<String, dynamic> data) {
+    return (data['name'] ??
+        data['fullName'] ??
+        data['displayName'] ??
+        'Worker')
+        .toString();
+  }
+
+  Future<void> _assignWorker(
+      QueryDocumentSnapshot<Object?> worker,
+      ) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+
+    if (currentUser == null) {
+      _showMessage('Admin login session not found.');
+      return;
+    }
+
+    if (widget.report.status.toLowerCase() != 'verified') {
+      _showMessage(
+        'Only verified incidents can be assigned.',
+      );
+      return;
+    }
+
+    if (widget.report.assignedTo != null) {
+      _showMessage('This incident is already assigned.');
+      return;
+    }
+
+    setState(() {
+      _isAssigning = true;
+    });
+
+    try {
+      final adminSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUser.uid)
+          .get();
+
+      final adminData =
+          adminSnapshot.data() as Map<String, dynamic>? ?? {};
+
+      final adminName = (adminData['name'] ??
+          adminData['fullName'] ??
+          adminData['displayName'] ??
+          'Admin')
+          .toString();
+
+      await _service.assignWorkerToReport(
+        reportId: widget.report.id,
+        workerId: worker.id,
+        departmentId: _departmentId,
+        assignedByUid: currentUser.uid,
+        assignedByName: adminName,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${_workerName(worker.data() as Map<String, dynamic>)} assigned successfully.',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+
+      _showMessage('Assignment failed: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isAssigning = false;
+        });
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final store = DemoCivicStore.instance;
-    final dept = widget.report.department ?? widget.report.category;
-    final eligible = store.eligibleWorkers(department: dept);
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Assign Incident to Worker'),
-        actions: const [ThemeToggleButton()],
+        actions: const [
+          ThemeToggleButton(),
+        ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _IncidentSummary(report: widget.report, dept: dept),
-            const SizedBox(height: 16),
-            if (eligible.isEmpty)
-              const _NoWorkersScreen()
-            else
-              SizedBox(
-                height: 300,
-                child: _WorkerList(
-                  workers: eligible,
-                  selected: _selectedWorker,
-                  onSelect: (w) => setState(() => _selectedWorker = w),
+      body: StreamBuilder<QuerySnapshot<Object?>>(
+        stream: _service.getWorkersStream(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Unable to load workers.\n${snapshot.error}',
+                  textAlign: TextAlign.center,
                 ),
               ),
-            const SizedBox(height: 16),
-            _AssignBar(
-              selected: _selectedWorker,
-              dept: dept,
-              onAssign: () => _assign(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+            );
+          }
 
-  Future<void> _assign() async {
-    if (_selectedWorker == null) return;
-    final ok = DemoCivicStore.instance.assign(
-      widget.report,
-      _selectedWorker!,
-      actor: 'Admin',
-    );
-    if (!mounted) return;
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Assigned to ${_selectedWorker!.name}'),
-        ),
-      );
-      Navigator.popUntil(context, (route) => route.isFirst);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Assignment failed — worker may not be eligible.'),
-        ),
-      );
-    }
-  }
-}
+          final workers = snapshot.data?.docs.where((worker) {
+            final data =
+            worker.data() as Map<String, dynamic>;
 
-class _IncidentSummary extends StatelessWidget {
-  final LocalIssueReport report;
-  final String dept;
+            return _isApproved(data) &&
+                _belongsToDepartment(data);
+          }).toList() ??
+              [];
 
-  const _IncidentSummary({required this.report, required this.dept});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      margin: const EdgeInsets.all(0),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Incident',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1,
-                color: colors.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              report.description,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-            ),
-            const SizedBox(height: 12),
-            _DetailRow(
-              icon: Icons.category_outlined,
-              label: 'Category',
-              value: report.category,
-            ),
-            _DetailRow(
-              icon: Icons.location_on_outlined,
-              label: 'Location',
-              value: report.address,
-            ),
-            _DetailRow(
-              icon: Icons.work_outline,
-              label: 'Department',
-              value: dept,
-            ),
-            _DetailRow(
-              icon: Icons.departure_board_outlined,
-              label: 'Status',
-              value: report.status,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkerList extends StatelessWidget {
-  final List<Worker> workers;
-  final Worker? selected;
-  final ValueChanged<Worker> onSelect;
-
-  const _WorkerList({
-    required this.workers,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return ListView.separated(
-      padding: const EdgeInsets.all(14),
-      itemCount: workers.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final w = workers[index];
-        final isSelected = selected?.id == w.id;
-        return Card(
-          color: isSelected ? colors.primaryContainer.withValues(alpha: 0.3) : null,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => onSelect(w),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: colors.primaryContainer,
-                    child: Icon(
-                      Icons.engineering_outlined,
-                      color: colors.primary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          w.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          w.email,
-                          style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
-                        ),
-                        Text(
-                          w.department,
-                          style: TextStyle(color: colors.textMuted, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    children: [
-                      Text(
-                        '${w.assignedTaskCount}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: isSelected ? colors.primary : colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'tasks',
-                        style: TextStyle(fontSize: 11, color: colors.textMuted),
-                      ),
-                    ],
-                  ),
-                  if (isSelected)
-                    const Icon(Icons.check_circle, color: Colors.green)
-                  else
-                    const Icon(Icons.chevron_right, size: 18),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _AssignBar extends StatelessWidget {
-  final Worker? selected;
-  final String dept;
-  final VoidCallback onAssign;
-
-  const _AssignBar({
-    required this.selected,
-    required this.dept,
-    required this.onAssign,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      margin: const EdgeInsets.all(0),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Target department: $dept',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    selected == null
-                        ? 'Select a worker to assign'
-                        : 'Assign to ${selected!.name} (${selected!.department})',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              height: 48,
-              child: ElevatedButton.icon(
-                onPressed: selected == null ? null : onAssign,
-                icon: const Icon(Icons.assignment_ind_outlined),
-                label: const Text('Confirm Assignment'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoWorkersScreen extends StatelessWidget {
-  const _NoWorkersScreen();
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.person_off_outlined, size: 56, color: context.palette.textMuted),
-              const SizedBox(height: 16),
-              Text(
-                'No eligible workers',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'No approved workers in this department are available for assignment.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.palette.textSecondary),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Back'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-}
-
-class _DetailRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _DetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: colors.primary, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
+                _buildIncidentSummary(),
+                const SizedBox(height: 24),
+
                 Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textMuted,
-                  ),
+                  'Available Workers',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 6),
+
                 Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colors.textPrimary,
-                    fontWeight: FontWeight.w600,
+                  'Department: $_departmentName',
+                  style: TextStyle(color: colors.primary),
+                ),
+                const SizedBox(height: 16),
+
+                if (widget.report.status.toLowerCase() !=
+                    'verified')
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text(
+                        'This incident must be verified before assigning a worker.',
+                      ),
+                    ),
+                  )
+                else if (workers.isEmpty)
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(18),
+                      child: Center(
+                        child: Text(
+                          'No approved workers found for this department.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  ...workers.map((worker) {
+                    final data =
+                    worker.data() as Map<String, dynamic>;
+
+                    final name = _workerName(data);
+                    final email =
+                    (data['email'] ?? '').toString();
+
+                    final selected =
+                        _selectedWorkerId == worker.id;
+
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: RadioListTile<String>(
+                        value: worker.id,
+                        groupValue: _selectedWorkerId,
+                        onChanged: _isAssigning
+                            ? null
+                            : (value) {
+                          setState(() {
+                            _selectedWorkerId = value;
+                          });
+                        },
+                        title: Text(
+                          name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          email.isEmpty
+                              ? _departmentName
+                              : '$email\n$_departmentName',
+                        ),
+                        secondary: CircleAvatar(
+                          backgroundColor: colors.primaryContainer,
+                          child: Icon(
+                            Icons.person,
+                            color: colors.primary,
+                          ),
+                        ),
+                        selected: selected,
+                        isThreeLine: email.isNotEmpty,
+                      ),
+                    );
+                  }),
+
+                const SizedBox(height: 20),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _isAssigning ||
+                        _selectedWorkerId == null ||
+                        widget.report.status.toLowerCase() !=
+                            'verified'
+                        ? null
+                        : () {
+                      final selectedWorker =
+                      workers.where(
+                            (worker) =>
+                        worker.id == _selectedWorkerId,
+                      );
+
+                      if (selectedWorker.isNotEmpty) {
+                        _assignWorker(
+                          selectedWorker.first,
+                        );
+                      }
+                    },
+                    icon: _isAssigning
+                        ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                        : const Icon(Icons.assignment_ind),
+                    label: Text(
+                      _isAssigning
+                          ? 'Assigning...'
+                          : 'Assign Selected Worker',
+                    ),
                   ),
                 ),
               ],
             ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildIncidentSummary() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Incident Details',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 14),
+            _detailRow('Category', widget.report.category),
+            _detailRow(
+              'Description',
+              widget.report.description,
+            ),
+            _detailRow('Location', widget.report.address),
+            _detailRow('Department', _departmentName),
+            _detailRow('Status', widget.report.status),
+            _detailRow(
+              'Reported On',
+              widget.report.createdAt.toString().split('.').first,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String title, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 105,
+            child: Text(
+              '$title:',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
+          Expanded(child: Text(value)),
         ],
       ),
     );

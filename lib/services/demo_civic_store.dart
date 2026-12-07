@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 
 import '../models/issue_report_draft.dart';
@@ -76,9 +73,10 @@ class DemoCivicStore extends ChangeNotifier {
 
     // Recalculate next ID based on loaded reports
     if (reports.isNotEmpty) {
-      _nextId = reports
-          .map((r) => int.tryParse(r.id.split('-').last) ?? 0)
-          .reduce((a, b) => a > b ? a : b) +
+      _nextId =
+          reports
+              .map((r) => int.tryParse(r.id.split('-').last) ?? 0)
+              .reduce((a, b) => a > b ? a : b) +
           1;
     }
   }
@@ -100,348 +98,378 @@ class DemoCivicStore extends ChangeNotifier {
   /// Only seeds when the store is empty (no persisted data).
   void _ensureDemoData() {
     if (workers.isEmpty && pendingWorkers.isEmpty) {
-      workers.add(Worker(
-        id: 'W-001',
-        name: 'Saifullah',
-        email: 'saifullah.worker@civicpulse.demo',
-        department: 'Water Supply',
-        status: 'approved',
-        assignedTaskCount: 0,
-        completedTaskCount: 0,
-        phone: '+91 00000 00001',
-      ));
-      workers.add(Worker(
-        id: 'W-002',
-        name: 'Junaid',
-        email: 'junaid.worker@civicpulse.demo',
-        department: 'Electricity',
-        status: 'approved',
-        assignedTaskCount: 0,
-        completedTaskCount: 0,
-        phone: '+91 00000 00002',
-      ));
-      workers.add(Worker(
-        id: 'W-003',
-        name: 'Saeed',
-        email: 'saeed.worker@civicpulse.demo',
-        department: 'Sanitation',
-        status: 'approved',
-        assignedTaskCount: 0,
-        completedTaskCount: 0,
-        phone: '+91 00000 00003',
-      ));
-      workers.add(Worker(
-        id: 'W-004',
-        name: 'Hasnain Shafique',
-        email: 'hasnain.worker@civicpulse.demo',
-        department: 'Road Maintenance',
-        status: 'approved',
-        assignedTaskCount: 0,
-        completedTaskCount: 0,
-        phone: '+91 00000 00004',
-      ));
+      workers.add(
+        Worker(
+          id: 'W-001',
+          name: 'Saifullah',
+          email: 'saifullah.worker@civicpulse.demo',
+          department: 'Water Supply',
+          status: 'approved',
+          assignedTaskCount: 0,
+          completedTaskCount: 0,
+          phone: '+91 00000 00001',
+        ),
+      );
+      workers.add(
+        Worker(
+          id: 'W-002',
+          name: 'Junaid',
+          email: 'junaid.worker@civicpulse.demo',
+          department: 'Electricity',
+          status: 'approved',
+          assignedTaskCount: 0,
+          completedTaskCount: 0,
+          phone: '+91 00000 00002',
+        ),
+      );
+      workers.add(
+        Worker(
+          id: 'W-003',
+          name: 'Saeed',
+          email: 'saeed.worker@civicpulse.demo',
+          department: 'Sanitation',
+          status: 'approved',
+          assignedTaskCount: 0,
+          completedTaskCount: 0,
+          phone: '+91 00000 00003',
+        ),
+      );
+      workers.add(
+        Worker(
+          id: 'W-004',
+          name: 'Hasnain Shafique',
+          email: 'hasnain.worker@civicpulse.demo',
+          department: 'Road Maintenance',
+          status: 'approved',
+          assignedTaskCount: 0,
+          completedTaskCount: 0,
+          phone: '+91 00000 00004',
+        ),
+      );
     }
 
     if (reports.isEmpty) {
       final now = DateTime.now();
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1001',
-        category: 'Water',
-        description: 'Water leakage near the main market area, flooding the street.',
-        address: 'Main Market, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(days: 5)),
-        status: 'Verified',
-        department: 'Water Supply',
-        assignedTo: 'Saifullah',
-        assignedWorkerName: 'Saifullah',
-        citizenName: 'Ali Raza',
-        citizenEmail: 'ali.citizen@civicpulse.demo',
-        citizenId: 'C-001',
-        priority: 'High',
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(days: 5)),
-            actor: 'Ali Raza',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-          ReportHistoryEntry(
-            action: 'Verified',
-            timestamp: now.subtract(const Duration(days: 4)),
-            actor: 'Admin',
-            details: 'Admin verified the incident',
-          ),
-          ReportHistoryEntry(
-            action: 'Assigned to worker',
-            timestamp: now.subtract(const Duration(days: 3)),
-            actor: 'Admin',
-            details: 'Assigned to Saifullah (Water Supply)',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1002',
-        category: 'Electricity',
-        description: 'Electricity outage in the residential block for over 6 hours.',
-        address: 'Green Avenue, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(days: 4)),
-        status: 'Assigned',
-        department: 'Electricity',
-        assignedTo: 'Junaid',
-        assignedWorkerName: 'Junaid',
-        citizenName: 'Ahmed Khan',
-        citizenEmail: 'ahmed.citizen@civicpulse.demo',
-        citizenId: 'C-002',
-        priority: 'Critical',
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(days: 4)),
-            actor: 'Ahmed Khan',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-          ReportHistoryEntry(
-            action: 'Verified',
-            timestamp: now.subtract(const Duration(days: 3)),
-            actor: 'Admin',
-            details: 'Admin verified the incident',
-          ),
-          ReportHistoryEntry(
-            action: 'Assigned to worker',
-            timestamp: now.subtract(const Duration(days: 2)),
-            actor: 'Admin',
-            details: 'Assigned to Junaid (Electricity)',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1003',
-        category: 'Sanitation',
-        description: 'Garbage collection not done for a week near the school.',
-        address: 'Government School Road, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(days: 3)),
-        status: 'Reported',
-        department: 'Sanitation',
-        citizenName: 'Hamza Malik',
-        citizenEmail: 'hamza.citizen@civicpulse.demo',
-        citizenId: 'C-003',
-        priority: 'Medium',
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(days: 3)),
-            actor: 'Hamza Malik',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1004',
-        category: 'Streetlights',
-        description: 'Damaged streetlights on the main road, not working at night.',
-        address: 'Main Road, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(days: 2)),
-        status: 'Verified',
-        department: 'Electricity',
-        assignedTo: 'Junaid',
-        assignedWorkerName: 'Junaid',
-        citizenName: 'Usman Tariq',
-        citizenEmail: 'usman.citizen@civicpulse.demo',
-        citizenId: 'C-004',
-        priority: 'Medium',
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(days: 2)),
-            actor: 'Usman Tariq',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-          ReportHistoryEntry(
-            action: 'Verified',
-            timestamp: now.subtract(const Duration(days: 1)),
-            actor: 'Admin',
-            details: 'Admin verified the incident',
-          ),
-          ReportHistoryEntry(
-            action: 'Assigned to worker',
-            timestamp: now.subtract(const Duration(hours: 12)),
-            actor: 'Admin',
-            details: 'Assigned to Junaid (Electricity)',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1005',
-        category: 'Roads & Infrastructure',
-        description: 'Large pothole on the highway causing traffic issues.',
-        address: 'Highway Road, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(days: 1)),
-        status: 'Reported',
-        department: 'Road Maintenance',
-        citizenName: 'Ayesha Noor',
-        citizenEmail: 'ayesha.citizen@civicpulse.demo',
-        citizenId: 'C-005',
-        priority: 'High',
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(days: 1)),
-            actor: 'Ayesha Noor',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1006',
-        category: 'Drainage',
-        description: 'Blocked drainage causing water accumulation after rain.',
-        address: 'Old City, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(hours: 12)),
-        status: 'Submitted for verification',
-        department: 'Water Supply',
-        assignedTo: 'Saifullah',
-        assignedWorkerName: 'Saifullah',
-        citizenName: 'Fatima Zahra',
-        citizenEmail: 'fatima.citizen@civicpulse.demo',
-        citizenId: 'C-006',
-        completionNote: 'Drainage cleared and water flow restored.',
-        completedAt: now.subtract(const Duration(hours: 2)),
-        beforePhotoBytes: null,
-        afterPhotoBytes: null,
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(hours: 12)),
-            actor: 'Fatima Zahra',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-          ReportHistoryEntry(
-            action: 'Verified',
-            timestamp: now.subtract(const Duration(hours: 10)),
-            actor: 'Admin',
-            details: 'Admin verified the incident',
-          ),
-          ReportHistoryEntry(
-            action: 'Assigned to worker',
-            timestamp: now.subtract(const Duration(hours: 8)),
-            actor: 'Admin',
-            details: 'Assigned to Saifullah (Water Supply)',
-          ),
-          ReportHistoryEntry(
-            action: 'Accepted',
-            timestamp: now.subtract(const Duration(hours: 6)),
-            actor: 'Saifullah',
-            details: 'Task accepted by worker',
-          ),
-          ReportHistoryEntry(
-            action: 'Status changed to In progress',
-            timestamp: now.subtract(const Duration(hours: 4)),
-            actor: 'Saifullah',
-            details: 'Worker updated status to In progress',
-          ),
-          ReportHistoryEntry(
-            action: 'Completion evidence submitted',
-            timestamp: now.subtract(const Duration(hours: 2)),
-            actor: 'Saifullah',
-            details: 'Before/after photos and completion note recorded',
-          ),
-          ReportHistoryEntry(
-            action: 'Status changed to Submitted for verification',
-            timestamp: now.subtract(const Duration(hours: 2)),
-            actor: 'Saifullah',
-            details: 'Worker submitted completed work for admin verification',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1007',
-        category: 'Water',
-        description: 'Broken water pipeline leaking near the park.',
-        address: 'Central Park, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(hours: 6)),
-        status: 'Resolved',
-        department: 'Water Supply',
-        assignedTo: 'Saifullah',
-        assignedWorkerName: 'Saifullah',
-        citizenName: 'Ali Raza',
-        citizenEmail: 'ali.citizen@civicpulse.demo',
-        citizenId: 'C-001',
-        completionNote: 'Pipeline replaced and leakage stopped.',
-        completedAt: now.subtract(const Duration(hours: 3)),
-        verifiedBy: 'Admin',
-        verifiedAt: now.subtract(const Duration(hours: 1)),
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(hours: 6)),
-            actor: 'Ali Raza',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-          ReportHistoryEntry(
-            action: 'Verified',
-            timestamp: now.subtract(const Duration(hours: 5)),
-            actor: 'Admin',
-            details: 'Admin verified the incident',
-          ),
-          ReportHistoryEntry(
-            action: 'Assigned to worker',
-            timestamp: now.subtract(const Duration(hours: 4)),
-            actor: 'Admin',
-            details: 'Assigned to Saifullah (Water Supply)',
-          ),
-          ReportHistoryEntry(
-            action: 'Accepted',
-            timestamp: now.subtract(const Duration(hours: 3)),
-            actor: 'Saifullah',
-            details: 'Task accepted by worker',
-          ),
-          ReportHistoryEntry(
-            action: 'Status changed to In progress',
-            timestamp: now.subtract(const Duration(hours: 2)),
-            actor: 'Saifullah',
-            details: 'Worker updated status to In progress',
-          ),
-          ReportHistoryEntry(
-            action: 'Completion evidence submitted',
-            timestamp: now.subtract(const Duration(hours: 1)),
-            actor: 'Saifullah',
-            details: 'Before/after photos and completion note recorded',
-          ),
-          ReportHistoryEntry(
-            action: 'Status changed to Submitted for verification',
-            timestamp: now.subtract(const Duration(hours: 1)),
-            actor: 'Saifullah',
-            details: 'Worker submitted completed work for admin verification',
-          ),
-          ReportHistoryEntry(
-            action: 'Resolved',
-            timestamp: now.subtract(const Duration(minutes: 30)),
-            actor: 'Admin',
-            details: 'Admin approved completed work',
-          ),
-        ],
-      ));
-      reports.add(LocalIssueReport(
-        id: 'CP-2026-1008',
-        category: 'Garbage',
-        description: 'Garbage piled up near the bus stand, creating a health hazard.',
-        address: 'Bus Stand, Sahiwal, Punjab',
-        createdAt: now.subtract(const Duration(hours: 3)),
-        status: 'Reported',
-        department: 'Sanitation',
-        citizenName: 'Hamza Malik',
-        citizenEmail: 'hamza.citizen@civicpulse.demo',
-        citizenId: 'C-003',
-        priority: 'Medium',
-        history: [
-          ReportHistoryEntry(
-            action: 'Reported by citizen',
-            timestamp: now.subtract(const Duration(hours: 3)),
-            actor: 'Hamza Malik',
-            details: 'Issue submitted via CivicPulse app',
-          ),
-        ],
-      ));
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1001',
+          category: 'Water',
+          description:
+              'Water leakage near the main market area, flooding the street.',
+          address: 'Main Market, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(days: 5)),
+          status: 'Verified',
+          department: 'Water Supply',
+          assignedTo: 'Saifullah',
+          assignedWorkerName: 'Saifullah',
+          citizenName: 'Ali Raza',
+          citizenEmail: 'ali.citizen@civicpulse.demo',
+          citizenId: 'C-001',
+          priority: 'High',
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(days: 5)),
+              actor: 'Ali Raza',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+            ReportHistoryEntry(
+              action: 'Verified',
+              timestamp: now.subtract(const Duration(days: 4)),
+              actor: 'Admin',
+              details: 'Admin verified the incident',
+            ),
+            ReportHistoryEntry(
+              action: 'Assigned to worker',
+              timestamp: now.subtract(const Duration(days: 3)),
+              actor: 'Admin',
+              details: 'Assigned to Saifullah (Water Supply)',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1002',
+          category: 'Electricity',
+          description:
+              'Electricity outage in the residential block for over 6 hours.',
+          address: 'Green Avenue, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(days: 4)),
+          status: 'Assigned',
+          department: 'Electricity',
+          assignedTo: 'Junaid',
+          assignedWorkerName: 'Junaid',
+          citizenName: 'Ahmed Khan',
+          citizenEmail: 'ahmed.citizen@civicpulse.demo',
+          citizenId: 'C-002',
+          priority: 'Critical',
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(days: 4)),
+              actor: 'Ahmed Khan',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+            ReportHistoryEntry(
+              action: 'Verified',
+              timestamp: now.subtract(const Duration(days: 3)),
+              actor: 'Admin',
+              details: 'Admin verified the incident',
+            ),
+            ReportHistoryEntry(
+              action: 'Assigned to worker',
+              timestamp: now.subtract(const Duration(days: 2)),
+              actor: 'Admin',
+              details: 'Assigned to Junaid (Electricity)',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1003',
+          category: 'Sanitation',
+          description:
+              'Garbage collection not done for a week near the school.',
+          address: 'Government School Road, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(days: 3)),
+          status: 'Reported',
+          department: 'Sanitation',
+          citizenName: 'Hamza Malik',
+          citizenEmail: 'hamza.citizen@civicpulse.demo',
+          citizenId: 'C-003',
+          priority: 'Medium',
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(days: 3)),
+              actor: 'Hamza Malik',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1004',
+          category: 'Streetlights',
+          description:
+              'Damaged streetlights on the main road, not working at night.',
+          address: 'Main Road, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(days: 2)),
+          status: 'Verified',
+          department: 'Electricity',
+          assignedTo: 'Junaid',
+          assignedWorkerName: 'Junaid',
+          citizenName: 'Usman Tariq',
+          citizenEmail: 'usman.citizen@civicpulse.demo',
+          citizenId: 'C-004',
+          priority: 'Medium',
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(days: 2)),
+              actor: 'Usman Tariq',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+            ReportHistoryEntry(
+              action: 'Verified',
+              timestamp: now.subtract(const Duration(days: 1)),
+              actor: 'Admin',
+              details: 'Admin verified the incident',
+            ),
+            ReportHistoryEntry(
+              action: 'Assigned to worker',
+              timestamp: now.subtract(const Duration(hours: 12)),
+              actor: 'Admin',
+              details: 'Assigned to Junaid (Electricity)',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1005',
+          category: 'Roads & Infrastructure',
+          description: 'Large pothole on the highway causing traffic issues.',
+          address: 'Highway Road, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(days: 1)),
+          status: 'Reported',
+          department: 'Road Maintenance',
+          citizenName: 'Ayesha Noor',
+          citizenEmail: 'ayesha.citizen@civicpulse.demo',
+          citizenId: 'C-005',
+          priority: 'High',
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(days: 1)),
+              actor: 'Ayesha Noor',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1006',
+          category: 'Drainage',
+          description:
+              'Blocked drainage causing water accumulation after rain.',
+          address: 'Old City, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(hours: 12)),
+          status: 'Submitted for verification',
+          department: 'Water Supply',
+          assignedTo: 'Saifullah',
+          assignedWorkerName: 'Saifullah',
+          citizenName: 'Fatima Zahra',
+          citizenEmail: 'fatima.citizen@civicpulse.demo',
+          citizenId: 'C-006',
+          completionNote: 'Drainage cleared and water flow restored.',
+          completedAt: now.subtract(const Duration(hours: 2)),
+          beforePhotoBytes: null,
+          afterPhotoBytes: null,
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(hours: 12)),
+              actor: 'Fatima Zahra',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+            ReportHistoryEntry(
+              action: 'Verified',
+              timestamp: now.subtract(const Duration(hours: 10)),
+              actor: 'Admin',
+              details: 'Admin verified the incident',
+            ),
+            ReportHistoryEntry(
+              action: 'Assigned to worker',
+              timestamp: now.subtract(const Duration(hours: 8)),
+              actor: 'Admin',
+              details: 'Assigned to Saifullah (Water Supply)',
+            ),
+            ReportHistoryEntry(
+              action: 'Accepted',
+              timestamp: now.subtract(const Duration(hours: 6)),
+              actor: 'Saifullah',
+              details: 'Task accepted by worker',
+            ),
+            ReportHistoryEntry(
+              action: 'Status changed to In progress',
+              timestamp: now.subtract(const Duration(hours: 4)),
+              actor: 'Saifullah',
+              details: 'Worker updated status to In progress',
+            ),
+            ReportHistoryEntry(
+              action: 'Completion evidence submitted',
+              timestamp: now.subtract(const Duration(hours: 2)),
+              actor: 'Saifullah',
+              details: 'Before/after photos and completion note recorded',
+            ),
+            ReportHistoryEntry(
+              action: 'Status changed to Submitted for verification',
+              timestamp: now.subtract(const Duration(hours: 2)),
+              actor: 'Saifullah',
+              details: 'Worker submitted completed work for admin verification',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1007',
+          category: 'Water',
+          description: 'Broken water pipeline leaking near the park.',
+          address: 'Central Park, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(hours: 6)),
+          status: 'Resolved',
+          department: 'Water Supply',
+          assignedTo: 'Saifullah',
+          assignedWorkerName: 'Saifullah',
+          citizenName: 'Ali Raza',
+          citizenEmail: 'ali.citizen@civicpulse.demo',
+          citizenId: 'C-001',
+          completionNote: 'Pipeline replaced and leakage stopped.',
+          completedAt: now.subtract(const Duration(hours: 3)),
+          verifiedBy: 'Admin',
+          verifiedAt: now.subtract(const Duration(hours: 1)),
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(hours: 6)),
+              actor: 'Ali Raza',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+            ReportHistoryEntry(
+              action: 'Verified',
+              timestamp: now.subtract(const Duration(hours: 5)),
+              actor: 'Admin',
+              details: 'Admin verified the incident',
+            ),
+            ReportHistoryEntry(
+              action: 'Assigned to worker',
+              timestamp: now.subtract(const Duration(hours: 4)),
+              actor: 'Admin',
+              details: 'Assigned to Saifullah (Water Supply)',
+            ),
+            ReportHistoryEntry(
+              action: 'Accepted',
+              timestamp: now.subtract(const Duration(hours: 3)),
+              actor: 'Saifullah',
+              details: 'Task accepted by worker',
+            ),
+            ReportHistoryEntry(
+              action: 'Status changed to In progress',
+              timestamp: now.subtract(const Duration(hours: 2)),
+              actor: 'Saifullah',
+              details: 'Worker updated status to In progress',
+            ),
+            ReportHistoryEntry(
+              action: 'Completion evidence submitted',
+              timestamp: now.subtract(const Duration(hours: 1)),
+              actor: 'Saifullah',
+              details: 'Before/after photos and completion note recorded',
+            ),
+            ReportHistoryEntry(
+              action: 'Status changed to Submitted for verification',
+              timestamp: now.subtract(const Duration(hours: 1)),
+              actor: 'Saifullah',
+              details: 'Worker submitted completed work for admin verification',
+            ),
+            ReportHistoryEntry(
+              action: 'Resolved',
+              timestamp: now.subtract(const Duration(minutes: 30)),
+              actor: 'Admin',
+              details: 'Admin approved completed work',
+            ),
+          ],
+        ),
+      );
+      reports.add(
+        LocalIssueReport(
+          id: 'CP-2026-1008',
+          category: 'Garbage',
+          description:
+              'Garbage piled up near the bus stand, creating a health hazard.',
+          address: 'Bus Stand, Sahiwal, Punjab',
+          createdAt: now.subtract(const Duration(hours: 3)),
+          status: 'Reported',
+          department: 'Sanitation',
+          citizenName: 'Hamza Malik',
+          citizenEmail: 'hamza.citizen@civicpulse.demo',
+          citizenId: 'C-003',
+          priority: 'Medium',
+          history: [
+            ReportHistoryEntry(
+              action: 'Reported by citizen',
+              timestamp: now.subtract(const Duration(hours: 3)),
+              actor: 'Hamza Malik',
+              details: 'Issue submitted via CivicPulse app',
+            ),
+          ],
+        ),
+      );
     }
     _persist();
   }
@@ -450,8 +478,12 @@ class DemoCivicStore extends ChangeNotifier {
   // Citizen report submission (existing, unchanged behaviour)
   // -----------------------------------------------------------------------
 
-  LocalIssueReport submitReport(IssueReportDraft draft,
-      {String? citizenName, String? citizenEmail, String? citizenId}) {
+  LocalIssueReport submitReport(
+    IssueReportDraft draft, {
+    String? citizenName,
+    String? citizenEmail,
+    String? citizenId,
+  }) {
     final report = LocalIssueReport.fromDraft(
       'CP-${DateTime.now().year}-${_nextId++}',
       draft,
@@ -490,10 +522,12 @@ class DemoCivicStore extends ChangeNotifier {
     final citizenReports = reportsByCitizenId(citizenId);
     return {
       'total': citizenReports.length,
-      'pending': citizenReports.where(
-            (r) => r.status == 'Reported' || r.status == 'Verified',
-          ).length,
-      'inProgress': citizenReports.where((r) => r.status == 'In progress').length,
+      'pending': citizenReports
+          .where((r) => r.status == 'Reported' || r.status == 'Verified')
+          .length,
+      'inProgress': citizenReports
+          .where((r) => r.status == 'In progress')
+          .length,
       'resolved': citizenReports.where((r) => r.status == 'Resolved').length,
       'rejected': citizenReports.where((r) => r.status == 'Rejected').length,
     };
@@ -504,10 +538,12 @@ class DemoCivicStore extends ChangeNotifier {
     final citizenReports = reportsByCitizen(citizenEmail);
     return {
       'total': citizenReports.length,
-      'pending': citizenReports.where(
-            (r) => r.status == 'Reported' || r.status == 'Verified',
-          ).length,
-      'inProgress': citizenReports.where((r) => r.status == 'In progress').length,
+      'pending': citizenReports
+          .where((r) => r.status == 'Reported' || r.status == 'Verified')
+          .length,
+      'inProgress': citizenReports
+          .where((r) => r.status == 'In progress')
+          .length,
       'resolved': citizenReports.where((r) => r.status == 'Resolved').length,
       'rejected': citizenReports.where((r) => r.status == 'Rejected').length,
     };
@@ -518,19 +554,26 @@ class DemoCivicStore extends ChangeNotifier {
   // -----------------------------------------------------------------------
 
   /// Returns tasks assigned to a specific worker (by name).
-  List<LocalIssueReport> tasksByWorkerName(String workerName) =>
-      reports.where((r) =>
-          (r.assignedTo == workerName || r.assignedWorkerName == workerName) &&
-          r.status != 'Resolved').toList();
+  List<LocalIssueReport> tasksByWorkerName(String workerName) => reports
+      .where(
+        (r) =>
+            (r.assignedTo == workerName ||
+                r.assignedWorkerName == workerName) &&
+            r.status != 'Resolved',
+      )
+      .toList();
 
   /// Returns worker task statistics.
   Map<String, int> workerTaskStats(String workerName) {
     final workerReports = tasksByWorkerName(workerName);
     return {
       'assigned': workerReports.where((r) => r.status == 'Assigned').length,
-      'inProgress': workerReports.where((r) => r.status == 'In progress').length,
+      'inProgress': workerReports
+          .where((r) => r.status == 'In progress')
+          .length,
       'pendingApproval': workerReports
-          .where((r) => r.status == 'Submitted for verification').length,
+          .where((r) => r.status == 'Submitted for verification')
+          .length,
       'completed': workerReports.where((r) => r.status == 'Resolved').length,
       'total': workerReports.length,
     };
@@ -542,15 +585,16 @@ class DemoCivicStore extends ChangeNotifier {
 
   /// Returns department statistics for a given department.
   Map<String, int> departmentStats(String department) {
-    final deptReports = reports.where(
-      (r) => r.department == department && r.status != 'Resolved',
-    ).toList();
+    final deptReports = reports
+        .where((r) => r.department == department && r.status != 'Resolved')
+        .toList();
     return {
       'total': deptReports.length,
       'assigned': deptReports.where((r) => r.status == 'Assigned').length,
       'inProgress': deptReports.where((r) => r.status == 'In progress').length,
       'pendingApproval': deptReports
-          .where((r) => r.status == 'Submitted for verification').length,
+          .where((r) => r.status == 'Submitted for verification')
+          .length,
       'resolved': deptReports.where((r) => r.status == 'Resolved').length,
     };
   }
@@ -563,14 +607,16 @@ class DemoCivicStore extends ChangeNotifier {
   Map<String, int> globalStats() {
     return {
       'totalReports': reports.length,
-      'pendingReports': reports.where(
-            (r) => r.status == 'Reported' || r.status == 'Verified',
-          ).length,
+      'pendingReports': reports
+          .where((r) => r.status == 'Reported' || r.status == 'Verified')
+          .length,
       'assignedReports': reports.where((r) => r.status == 'Assigned').length,
-      'inProgressReports': reports.where((r) => r.status == 'In progress').length,
-      'submittedForVerificationReports': reports.where(
-            (r) => r.status == 'Submitted for verification',
-          ).length,
+      'inProgressReports': reports
+          .where((r) => r.status == 'In progress')
+          .length,
+      'submittedForVerificationReports': reports
+          .where((r) => r.status == 'Submitted for verification')
+          .length,
       'resolvedReports': reports.where((r) => r.status == 'Resolved').length,
       'rejectedReports': reports.where((r) => r.status == 'Rejected').length,
       'totalWorkers': workers.where((w) => w.isApproved).length,
@@ -635,8 +681,12 @@ class DemoCivicStore extends ChangeNotifier {
 
   /// Updates a report's status with workflow validation and history tracking.
   /// Returns false if the transition is not permitted.
-  bool updateStatus(LocalIssueReport report, String status,
-      {String? actor, String? details}) {
+  bool updateStatus(
+    LocalIssueReport report,
+    String status, {
+    String? actor,
+    String? details,
+  }) {
     if (!canTransition(report.status, status)) {
       return false;
     }
@@ -658,8 +708,7 @@ class DemoCivicStore extends ChangeNotifier {
       report.verifiedAt = DateTime.now();
       if (report.assignedTo != null) {
         final worker = workers.firstWhere(
-          (w) => w.name == report.assignedTo ||
-              w.email == report.assignedTo,
+          (w) => w.name == report.assignedTo || w.email == report.assignedTo,
           orElse: () => Worker(
             id: 'unknown',
             name: report.assignedTo!,
@@ -679,19 +728,26 @@ class DemoCivicStore extends ChangeNotifier {
   /// Worker accepts an assigned task. Only the assigned worker may do this.
   bool acceptTask(LocalIssueReport report, {String? actor}) {
     if (report.status != 'Assigned') return false;
-    return updateStatus(report, 'Accepted', actor: actor,
-        details: 'Task accepted by worker');
+    return updateStatus(
+      report,
+      'Accepted',
+      actor: actor,
+      details: 'Task accepted by worker',
+    );
   }
 
   /// Worker rejects a task with a reason. Returns it to the queue.
-  bool rejectTask(LocalIssueReport report, String reason,
-      {String? actor}) {
+  bool rejectTask(LocalIssueReport report, String reason, {String? actor}) {
     if (report.status != 'Assigned' && report.status != 'Accepted') {
       return false;
     }
     report.rejectionReason = reason;
-    final ok = updateStatus(report, 'Rejected', actor: actor,
-        details: 'Task rejected: $reason');
+    final ok = updateStatus(
+      report,
+      'Rejected',
+      actor: actor,
+      details: 'Task rejected: $reason',
+    );
     if (ok) {
       report.assignedTo = null;
       report.assignedWorkerName = null;
@@ -707,11 +763,9 @@ class DemoCivicStore extends ChangeNotifier {
   ///
   /// [worker] must be approved and their [department] should match the
   /// report's [department] where one is set.
-  bool assign(LocalIssueReport report, Worker worker,
-      {String? actor}) {
+  bool assign(LocalIssueReport report, Worker worker, {String? actor}) {
     if (!worker.isApproved) return false;
-    if (report.department != null &&
-        report.department != worker.department) {
+    if (report.department != null && report.department != worker.department) {
       return false;
     }
     if (!canTransition(report.status, 'Assigned')) {
@@ -725,13 +779,15 @@ class DemoCivicStore extends ChangeNotifier {
 
     worker.assignedTaskCount++;
 
-    report.addHistoryEntry(ReportHistoryEntry(
-      action: 'Assigned to worker',
-      timestamp: DateTime.now(),
-      actor: actor,
-      details: 'Assigned to ${worker.name} (${worker.department})',
-      reportId: report.id,
-    ));
+    report.addHistoryEntry(
+      ReportHistoryEntry(
+        action: 'Assigned to worker',
+        timestamp: DateTime.now(),
+        actor: actor,
+        details: 'Assigned to ${worker.name} (${worker.department})',
+        reportId: report.id,
+      ),
+    );
     _persist();
     notifyListeners();
     return true;
@@ -745,8 +801,11 @@ class DemoCivicStore extends ChangeNotifier {
     final previousWorker = workers.firstWhere(
       (w) => w.name == report.assignedTo,
       orElse: () => Worker(
-        id: 'unknown', name: report.assignedTo ?? '', email: '',
-        department: '', status: 'inactive',
+        id: 'unknown',
+        name: report.assignedTo ?? '',
+        email: '',
+        department: '',
+        status: 'inactive',
       ),
     );
     if (previousWorker.assignedTaskCount > 0) {
@@ -757,13 +816,15 @@ class DemoCivicStore extends ChangeNotifier {
     report.assignedWorkerName = null;
     final previous = report.status;
     report.status = 'Verified'; // back to ready-for-assignment
-    report.addHistoryEntry(ReportHistoryEntry(
-      action: 'Unassigned',
-      timestamp: DateTime.now(),
-      actor: actor,
-      details: '$previous → Verified (returned to queue)',
-      reportId: report.id,
-    ));
+    report.addHistoryEntry(
+      ReportHistoryEntry(
+        action: 'Unassigned',
+        timestamp: DateTime.now(),
+        actor: actor,
+        details: '$previous → Verified (returned to queue)',
+        reportId: report.id,
+      ),
+    );
     _persist();
     notifyListeners();
     return true;
@@ -775,35 +836,43 @@ class DemoCivicStore extends ChangeNotifier {
 
   /// Records before/after photos and completion note for a task the worker
   /// is currently working on.
-  void submitCompletionEvidence(LocalIssueReport report, String note,
-      {Uint8List? beforePhoto, Uint8List? afterPhoto,
-      String? actor}) {
+  void submitCompletionEvidence(
+    LocalIssueReport report,
+    String note, {
+    Uint8List? beforePhoto,
+    Uint8List? afterPhoto,
+    String? actor,
+  }) {
     if (report.status != 'In progress' && report.status != 'Accepted') {
       return;
     }
     // Auto-transition from Accepted to In progress when submitting evidence.
     if (report.status == 'Accepted') {
       report.status = 'In progress';
-      report.addHistoryEntry(ReportHistoryEntry(
-        action: 'Status changed to In progress',
-        timestamp: DateTime.now(),
-        actor: actor,
-        details: 'Accepted → In progress (worker started work)',
-        reportId: report.id,
-      ));
+      report.addHistoryEntry(
+        ReportHistoryEntry(
+          action: 'Status changed to In progress',
+          timestamp: DateTime.now(),
+          actor: actor,
+          details: 'Accepted → In progress (worker started work)',
+          reportId: report.id,
+        ),
+      );
     }
     report.completionNote = note;
     if (beforePhoto != null) report.beforePhotoBytes = beforePhoto;
     if (afterPhoto != null) report.afterPhotoBytes = afterPhoto;
     report.completedAt = DateTime.now();
 
-    report.addHistoryEntry(ReportHistoryEntry(
-      action: 'Completion evidence submitted',
-      timestamp: DateTime.now(),
-      actor: actor,
-      details: 'Before/after photos and completion note recorded',
-      reportId: report.id,
-    ));
+    report.addHistoryEntry(
+      ReportHistoryEntry(
+        action: 'Completion evidence submitted',
+        timestamp: DateTime.now(),
+        actor: actor,
+        details: 'Before/after photos and completion note recorded',
+        reportId: report.id,
+      ),
+    );
     _persist();
     notifyListeners();
   }
@@ -814,8 +883,12 @@ class DemoCivicStore extends ChangeNotifier {
     if (!canTransition(report.status, 'Submitted for verification')) {
       return false;
     }
-    final ok = updateStatus(report, 'Submitted for verification', actor: actor,
-        details: 'Worker submitted completed work for admin verification');
+    final ok = updateStatus(
+      report,
+      'Submitted for verification',
+      actor: actor,
+      details: 'Worker submitted completed work for admin verification',
+    );
     return ok;
   }
 
@@ -826,8 +899,12 @@ class DemoCivicStore extends ChangeNotifier {
   /// Admin approves completed work → 'Resolved'.
   bool approveCompletion(LocalIssueReport report, {String? actor}) {
     if (report.status != 'Submitted for verification') return false;
-    final ok = updateStatus(report, 'Resolved', actor: actor,
-        details: 'Admin approved completed work');
+    final ok = updateStatus(
+      report,
+      'Resolved',
+      actor: actor,
+      details: 'Admin approved completed work',
+    );
     if (ok) {
       report.verifiedBy = actor;
       report.verifiedAt = DateTime.now();
@@ -836,31 +913,45 @@ class DemoCivicStore extends ChangeNotifier {
   }
 
   /// Admin rejects completed work → back to 'In progress' for correction.
-  bool rejectCompletion(LocalIssueReport report, String reason,
-      {String? actor}) {
+  bool rejectCompletion(
+    LocalIssueReport report,
+    String reason, {
+    String? actor,
+  }) {
     if (report.status != 'Submitted for verification') return false;
     report.rejectionReason = reason;
-    final ok = updateStatus(report, 'In progress', actor: actor,
-        details: 'Admin rejected completion: $reason');
+    final ok = updateStatus(
+      report,
+      'In progress',
+      actor: actor,
+      details: 'Admin rejected completion: $reason',
+    );
     return ok;
   }
 
   /// Admin verifies a citizen report → 'Verified' (eligible for assignment).
   bool verifyReport(LocalIssueReport report, {String? actor}) {
     if (report.status != 'Reported') return false;
-    return updateStatus(report, 'Verified', actor: actor,
-        details: 'Admin verified the incident');
+    return updateStatus(
+      report,
+      'Verified',
+      actor: actor,
+      details: 'Admin verified the incident',
+    );
   }
 
   /// Admin rejects a citizen report → 'Rejected'.
-  bool rejectReport(LocalIssueReport report, String reason,
-      {String? actor}) {
+  bool rejectReport(LocalIssueReport report, String reason, {String? actor}) {
     if (report.status != 'Reported' && report.status != 'Verified') {
       return false;
     }
     report.rejectionReason = reason;
-    return updateStatus(report, 'Rejected', actor: actor,
-        details: 'Admin rejected report: $reason');
+    return updateStatus(
+      report,
+      'Rejected',
+      actor: actor,
+      details: 'Admin rejected report: $reason',
+    );
   }
 
   // -----------------------------------------------------------------------
@@ -1026,24 +1117,31 @@ class DemoCivicStore extends ChangeNotifier {
   // -----------------------------------------------------------------------
 
   /// Marks [primary] as the lead report and records [secondary] as related.
-  void aggregateReports(LocalIssueReport primary, LocalIssueReport secondary,
-      {String? actor}) {
-    primary.addHistoryEntry(ReportHistoryEntry(
-      action: 'Reports aggregated',
-      timestamp: DateTime.now(),
-      actor: actor,
-      details:
-          'Related report ${secondary.id} linked to primary ${primary.id}',
-      reportId: primary.id,
-    ));
-    secondary.addHistoryEntry(ReportHistoryEntry(
-      action: 'Report aggregated',
-      timestamp: DateTime.now(),
-      actor: actor,
-      details:
-          'Merged into primary report ${primary.id} (kept separate record)',
-      reportId: secondary.id,
-    ));
+  void aggregateReports(
+    LocalIssueReport primary,
+    LocalIssueReport secondary, {
+    String? actor,
+  }) {
+    primary.addHistoryEntry(
+      ReportHistoryEntry(
+        action: 'Reports aggregated',
+        timestamp: DateTime.now(),
+        actor: actor,
+        details:
+            'Related report ${secondary.id} linked to primary ${primary.id}',
+        reportId: primary.id,
+      ),
+    );
+    secondary.addHistoryEntry(
+      ReportHistoryEntry(
+        action: 'Report aggregated',
+        timestamp: DateTime.now(),
+        actor: actor,
+        details:
+            'Merged into primary report ${primary.id} (kept separate record)',
+        reportId: secondary.id,
+      ),
+    );
     _persist();
     notifyListeners();
   }
@@ -1054,44 +1152,55 @@ class DemoCivicStore extends ChangeNotifier {
 
   int get totalReports => reports.length;
 
-  int get pendingReports => reports.where(
-        (r) => r.status == 'Reported' || r.status == 'Verified',
-      ).length;
+  int get pendingReports => reports
+      .where((r) => r.status == 'Reported' || r.status == 'Verified')
+      .length;
 
-  int get verifiedReports => reports.where((r) => r.status == 'Verified').length;
+  int get verifiedReports =>
+      reports.where((r) => r.status == 'Verified').length;
 
-  int get assignedReports => reports.where((r) => r.status == 'Assigned').length;
+  int get assignedReports =>
+      reports.where((r) => r.status == 'Assigned').length;
 
   int get inProgressReports =>
       reports.where((r) => r.status == 'In progress').length;
 
-  int get submittedForVerificationReports => reports.where(
-        (r) => r.status == 'Submitted for verification',
-      ).length;
+  int get submittedForVerificationReports =>
+      reports.where((r) => r.status == 'Submitted for verification').length;
 
-  int get resolvedReports => reports.where((r) => r.status == 'Resolved').length;
+  int get resolvedReports =>
+      reports.where((r) => r.status == 'Resolved').length;
 
-  int get rejectedReports => reports.where((r) => r.status == 'Rejected').length;
+  int get rejectedReports =>
+      reports.where((r) => r.status == 'Rejected').length;
 
   /// Reports assigned to a specific worker (by name).
-  List<LocalIssueReport> tasksForWorker(String workerName) =>
-      reports.where((r) =>
-          (r.assignedTo == workerName || r.assignedWorkerName == workerName) &&
-          r.status != 'Resolved').toList();
+  List<LocalIssueReport> tasksForWorker(String workerName) => reports
+      .where(
+        (r) =>
+            (r.assignedTo == workerName ||
+                r.assignedWorkerName == workerName) &&
+            r.status != 'Resolved',
+      )
+      .toList();
 
   /// Reports for a worker's department, excluding resolved.
-  List<LocalIssueReport> tasksForDepartment(String department) =>
-      reports.where((r) =>
-          r.department == department && r.status != 'Resolved').toList();
+  List<LocalIssueReport> tasksForDepartment(String department) => reports
+      .where((r) => r.department == department && r.status != 'Resolved')
+      .toList();
 
-  int workerCompletedCount(String workerName) =>
-      workers.firstWhere(
-            (w) => w.name == workerName,
-            orElse: () => Worker(
-              id: 'unknown', name: workerName, email: '',
-              department: '', status: 'inactive',
-            ),
-          ).completedTaskCount;
+  int workerCompletedCount(String workerName) => workers
+      .firstWhere(
+        (w) => w.name == workerName,
+        orElse: () => Worker(
+          id: 'unknown',
+          name: workerName,
+          email: '',
+          department: '',
+          status: 'inactive',
+        ),
+      )
+      .completedTaskCount;
 
   Map<String, int> workloadByDepartment() {
     final map = <String, int>{};

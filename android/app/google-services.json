@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "386886142947",
+    "project_id": "civicpulse-6b316",
+    "storage_bucket": "civicpulse-6b316.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:386886142947:android:2a73ea1695ca9d4cabaed6",
+        "android_client_info": {
+          "package_name": "com.example.civic_pulse"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC5x-p8uvjx54SdpZi60mrRRRXF_rinBdk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

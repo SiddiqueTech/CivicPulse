@@ -1,22 +1,101 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../theme/app_palette.dart';
+import '../../widgets/primary_button.dart';
 import '../../widgets/theme_toggle_button.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  const ForgotPasswordScreen({super.key, this.initialEmail});
+
+  final String? initialEmail;
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
-  final email = TextEditingController();
+  late final TextEditingController emailController;
+  bool _isSending = false;
+  bool _emailSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    emailController = TextEditingController(text: widget.initialEmail ?? '');
+  }
 
   @override
   void dispose() {
-    email.dispose();
+    emailController.dispose();
     super.dispose();
+  }
+
+  bool _isValidEmail(String email) {
+    final regex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+    return regex.hasMatch(email);
+  }
+
+  Future<void> _handleSendResetLink() async {
+    if (_isSending) return;
+
+    final email = emailController.text.trim();
+
+    if (email.isEmpty) {
+      _showMessage('Please enter your email address.');
+      return;
+    }
+
+    if (!_isValidEmail(email)) {
+      _showMessage('Please enter a valid email address.');
+      return;
+    }
+
+    setState(() => _isSending = true);
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+
+      if (!mounted) return;
+
+      setState(() {
+        _emailSent = true;
+        _isSending = false;
+      });
+
+      _showMessage('Password reset link has been sent to your email.');
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSending = false);
+      _showMessage(_authErrorMessage(e));
+    } on Exception {
+      if (!mounted) return;
+      setState(() => _isSending = false);
+      _showMessage('Network error. Please check your internet connection.');
+    }
+  }
+
+  String _authErrorMessage(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+        return 'No account found with this email address.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'user-disabled':
+        return 'This account has been disabled. Contact support.';
+      case 'too-many-requests':
+        return 'Too many requests. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'Network error. Please check your internet connection.';
+      default:
+        return 'Failed to send reset link: ${e.message ?? e.code}.';
+    }
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
   }
 
   @override
@@ -31,55 +110,118 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
           children: [
-            const SizedBox(height: 20),
-            Icon(Icons.lock_reset_outlined, size: 54, color: colors.primary),
-            const SizedBox(height: 14),
-            Text(
-              'Reset your password',
-              style: textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
+            const SizedBox(height: 12),
+            Center(
+              child: CircleAvatar(
+                radius: 36,
+                backgroundColor: colors.primaryContainer,
+                child: Icon(
+                  Icons.lock_reset_outlined,
+                  size: 40,
+                  color: colors.primary,
+                ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 20),
             Text(
-              'Enter your account email. Email delivery is not configured in this demo.',
+              'Forgot Password?',
+              textAlign: TextAlign.center,
+              style: textTheme.headlineMedium?.copyWith(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Enter your registered email address and we will send you a password reset link to regain access to your account.',
+              textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(
                 color: colors.textSecondary,
+                height: 1.4,
               ),
             ),
-            const SizedBox(height: 20),
-            TextField(
-              controller: email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email address',
-                prefixIcon: Icon(Icons.email_outlined),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () {
-                if (!email.text.trim().contains('@')) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Enter a valid email address.'),
-                    ),
-                  );
-                  return;
-                }
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        ResetPasswordScreen(email: email.text.trim()),
+            const SizedBox(height: 28),
+            if (_emailSent) ...[
+              Card(
+                color: colors.primaryContainer.withValues(alpha: 0.3),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: colors.primary.withValues(alpha: 0.3),
                   ),
-                );
-              },
-              child: const Text('Continue'),
-            ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline,
+                        color: colors.primary,
+                        size: 28,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          'Password reset link has been sent to ${emailController.text.trim()}. Please check your email inbox.',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              PrimaryButton(
+                label: 'Back to Sign In',
+                onPressed: () => Navigator.pop(context),
+              ),
+            ] else ...[
+              Text(
+                'Email address',
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  hintText: 'Enter your email address',
+                  prefixIcon: Icon(Icons.email_outlined),
+                ),
+                onSubmitted: (_) => _isSending ? null : _handleSendResetLink(),
+              ),
+              const SizedBox(height: 24),
+              PrimaryButton(
+                label: _isSending ? 'Sending Link...' : 'Send Reset Link',
+                onPressed: _isSending ? null : _handleSendResetLink,
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back, size: 18),
+                  label: const Text('Back to Sign In'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.primary,
+                    textStyle: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

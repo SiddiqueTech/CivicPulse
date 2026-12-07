@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/issue_report_draft.dart';
-import '../../services/demo_accounts.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
@@ -120,9 +120,7 @@ class ReportReviewScreen extends StatelessWidget {
                       draft: draft,
                       citizenName: UserProfileStore.instance.profile.name,
                       citizenEmail: UserProfileStore.instance.profile.email,
-                      citizenId: DemoAccountService.instance
-                          .currentAccount
-                          ?.citizenId,
+                      citizenId: FirebaseAuth.instance.currentUser?.uid ?? '',
                     ),
                   ),
                 ),

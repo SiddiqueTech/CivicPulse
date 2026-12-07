@@ -1,17 +1,12 @@
-
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../models/worker.dart';
-import '../../services/demo_civic_store.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'incident_details_screen.dart';
 
-/// Admin monitors all assigned and in-progress tasks.
-///
-/// Filterable by status, worker, department, and category. Tapping a task
-/// opens its details.
 class WorkProgressScreen extends StatefulWidget {
   const WorkProgressScreen({super.key});
 
@@ -20,414 +15,666 @@ class WorkProgressScreen extends StatefulWidget {
 }
 
 class _WorkProgressScreenState extends State<WorkProgressScreen> {
-  String _statusFilter = 'All';
-  String _workerFilter = 'All';
-  String _departmentFilter = 'All';
-  String _categoryFilter = 'All';
+  String _selectedStatus = 'All';
+  String _selectedWorker = 'All';
+  String _selectedDepartment = 'All';
+  String _selectedCategory = 'All';
+
+  final TextEditingController _searchController = TextEditingController();
+
+  final List<String> _statusOptions = [
+    'All',
+    'Assigned',
+    'Accepted',
+    'In progress',
+    'Submitted for verification',
+  ];
 
   @override
-  Widget build(BuildContext context) {
-    final store = DemoCivicStore.instance;
-    final workers = store.workers.where((w) => w.isApproved).toList();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Monitor Work Progress'),
-        actions: const [ThemeToggleButton()],
-      ),
-      body: Column(
-        children: [
-          _FilterBar(
-            status: _statusFilter,
-            worker: _workerFilter,
-            department: _departmentFilter,
-            category: _categoryFilter,
-            workers: workers,
-            categories: store.categories,
-            onStatusChanged: (v) =>
-                setState(() => _statusFilter = v ?? 'All'),
-            onWorkerChanged: (v) =>
-                setState(() => _workerFilter = v ?? 'All'),
-            onDepartmentChanged: (v) =>
-                setState(() => _departmentFilter = v ?? 'All'),
-            onCategoryChanged: (v) =>
-                setState(() => _categoryFilter = v ?? 'All'),
-          ),
-          Expanded(
-            child: AnimatedBuilder(
-              animation: DemoCivicStore.instance,
-              builder: (context, _) {
-                var reports = store.reports.where((r) =>
-                r.status == 'Assigned' ||
-                    r.status == 'Accepted' ||
-                    r.status == 'In progress' ||
-                    r.status == 'Submitted for verification').toList();
-
-                if (_statusFilter != 'All') {
-                  reports = reports
-                      .where((r) => r.status == _statusFilter)
-                      .toList();
-                }
-
-                if (_workerFilter != 'All') {
-                  reports = reports
-                      .where((r) =>
-                  r.assignedTo == _workerFilter ||
-                      r.assignedWorkerName == _workerFilter)
-                      .toList();
-                }
-
-                if (_departmentFilter != 'All') {
-                  reports = reports
-                      .where((r) => r.department == _departmentFilter)
-                      .toList();
-                }
-
-                if (_categoryFilter != 'All') {
-                  reports = reports
-                      .where((r) => r.category == _categoryFilter)
-                      .toList();
-                }
-
-                reports.sort(
-                        (a, b) => b.createdAt.compareTo(a.createdAt));
-
-                if (reports.isEmpty) {
-                  return const _EmptyState();
-                }
-
-                return ListView.separated(
-                  padding: const EdgeInsets.all(14),
-                  itemCount: reports.length,
-                  separatorBuilder: (_, __) =>
-                  const SizedBox(height: 8),
-                  itemBuilder: (context, index) =>
-                      _ProgressTile(report: reports[index]),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
-}
 
-class _FilterBar extends StatelessWidget {
-  final String status;
-  final String worker;
-  final String department;
-  final String category;
-  final List<Worker> workers;
-  final List<String> categories;
-  final ValueChanged<String?> onStatusChanged;
-  final ValueChanged<String?> onWorkerChanged;
-  final ValueChanged<String?> onDepartmentChanged;
-  final ValueChanged<String?> onCategoryChanged;
+  String? _readString(dynamic value) {
+    if (value == null) return null;
+    final result = value.toString().trim();
+    return result.isEmpty ? null : result;
+  }
 
-  const _FilterBar({
-    required this.status,
-    required this.worker,
-    required this.department,
-    required this.category,
-    required this.workers,
-    required this.categories,
-    required this.onStatusChanged,
-    required this.onWorkerChanged,
-    required this.onDepartmentChanged,
-    required this.onCategoryChanged,
-  });
+  DateTime _readDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return DateTime.now();
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
+  Map<String, dynamic> _readMap(dynamic value) {
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+    return {};
+  }
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _buildDropdown(
-                    context: context,
-                    label: 'Task status',
-                    icon: Icons.departure_board_outlined,
-                    value: status,
-                    items: const [
-                      'All',
-                      'Assigned',
-                      'Accepted',
-                      'In progress',
-                      'Submitted for verification',
-                    ],
-                    onChanged: onStatusChanged,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildDropdown(
-                    context: context,
-                    label: 'Worker',
-                    icon: Icons.person_outlined,
-                    value: worker,
-                    items: [
-                      'All',
-                      ...workers.map((w) => w.name),
-                    ],
-                    onChanged: onWorkerChanged,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildDropdown(
-                    context: context,
-                    label: 'Department',
-                    icon: Icons.work_outlined,
-                    value: department,
-                    items: [
-                      'All',
-                      ...DemoCivicStore.defaultCategories,
-                    ],
-                    onChanged: onDepartmentChanged,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildDropdown(
-                    context: context,
-                    label: 'Category',
-                    icon: Icons.category_outlined,
-                    value: category,
-                    items: [
-                      'All',
-                      ...categories,
-                    ],
-                    onChanged: onCategoryChanged,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+  LocalIssueReport _convertReport(
+    QueryDocumentSnapshot document,
+    Map<String, String> workerNames,
+  ) {
+    final data = _readMap(document.data());
+    final location = _readMap(data['location']);
+    final assignedWorkerId =
+        _readString(data['assignedWorkerId']) ??
+            _readString(data['assignedTo']);
+
+    final completedAtValue = data['completedAt'];
+    final verifiedAtValue = data['verifiedAt'];
+
+    return LocalIssueReport(
+      id: _readString(data['reportId']) ?? document.id,
+      category: _readString(data['category']) ?? 'Uncategorized',
+      description: _readString(data['description']) ?? '',
+      address: _readString(
+            location['address'] ?? data['address'],
+          ) ??
+          'Address not available',
+      createdAt: _readDate(data['createdAt']),
+      status: _readString(data['status']) ?? 'Reported',
+      assignedTo: assignedWorkerId,
+      assignedWorkerName:
+          _readString(data['assignedWorkerName']) ??
+              (assignedWorkerId == null
+                  ? null
+                  : workerNames[assignedWorkerId] ?? 'Worker'),
+      department: _readString(
+        data['departmentId'] ?? data['department'],
       ),
+      priority: _readString(data['priority']),
+      completionNote: _readString(data['completionNote']),
+      beforePhotoBytes: null,
+      afterPhotoBytes: null,
+      photoBytes: null,
+      completedAt: completedAtValue == null
+          ? null
+          : _readDate(completedAtValue),
+      verifiedBy: _readString(data['verifiedBy']),
+      verifiedAt: verifiedAtValue == null
+          ? null
+          : _readDate(verifiedAtValue),
+      rejectionReason: _readString(data['rejectionReason']),
+      citizenName: _readString(data['citizenName']),
+      citizenEmail: _readString(data['citizenEmail']),
+      citizenId: _readString(data['citizenId']),
+      history: const [],
     );
   }
 
-  Widget _buildDropdown({
-    required BuildContext context,
-    required String label,
-    required IconData icon,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final colors = context.palette;
+  bool _matchesFilters(
+    LocalIssueReport report,
+    String workerId,
+  ) {
+    final search = _searchController.text.trim().toLowerCase();
 
-    return DropdownButtonFormField<String>(
-      value: items.contains(value) ? value : 'All',
-      isExpanded: true,
-      isDense: true,
-      iconSize: 18,
-      style: TextStyle(
-        fontSize: 12,
-        color: colors.textPrimary,
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(fontSize: 11),
-        prefixIcon: Icon(icon, size: 16),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 30,
-          minHeight: 36,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 6,
-          vertical: 10,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: colors.borderStrong),
-        ),
-      ),
-      items: items
-          .map(
-            (item) => DropdownMenuItem<String>(
-          value: item,
-          child: Text(
-            item,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11),
-          ),
-        ),
-      )
-          .toList(),
-      onChanged: onChanged,
-    );
+    final matchesStatus = _selectedStatus == 'All' ||
+        report.status.toLowerCase() ==
+            _selectedStatus.toLowerCase();
+
+    final matchesWorker = _selectedWorker == 'All' ||
+        workerId == _selectedWorker;
+
+    final matchesDepartment = _selectedDepartment == 'All' ||
+        (report.department ?? '').toLowerCase() ==
+            _selectedDepartment.toLowerCase();
+
+    final matchesCategory = _selectedCategory == 'All' ||
+        report.category.toLowerCase() ==
+            _selectedCategory.toLowerCase();
+
+    final matchesSearch = search.isEmpty ||
+        report.id.toLowerCase().contains(search) ||
+        report.description.toLowerCase().contains(search) ||
+        report.category.toLowerCase().contains(search) ||
+        report.address.toLowerCase().contains(search) ||
+        (report.assignedWorkerName ?? '')
+            .toLowerCase()
+            .contains(search);
+
+    return matchesStatus &&
+        matchesWorker &&
+        matchesDepartment &&
+        matchesCategory &&
+        matchesSearch;
   }
-}
 
-class _ProgressTile extends StatelessWidget {
-  final LocalIssueReport report;
+  String _displayDepartment(String? department) {
+    if (department == null || department.isEmpty) {
+      return 'Not assigned';
+    }
 
-  const _ProgressTile({required this.report});
+    switch (department.toLowerCase()) {
+      case 'water':
+        return 'Water Supply';
+      case 'gas':
+        return 'Gas';
+      case 'electricity':
+        return 'Electricity';
+      case 'sanitation':
+        return 'Sanitation';
+      case 'roads':
+        return 'Road Maintenance';
+      default:
+        return department;
+    }
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    final statusColor = _statusColor(report.status);
-
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 6,
-        ),
-        leading: CircleAvatar(
-          backgroundColor: colors.primaryContainer,
-          child: Icon(
-            Icons.report_outlined,
-            color: colors.primary,
-            size: 20,
-          ),
-        ),
-        title: Text(
-          report.description,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '${report.id} · ${report.category}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 12,
-              ),
-            ),
-            Text(
-              'Worker: ${report.assignedWorkerName ?? report.assignedTo ?? 'Unassigned'}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textMuted,
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ),
-        trailing: SizedBox(
-          width: 105,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                constraints: const BoxConstraints(maxWidth: 105),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: statusColor.withValues(alpha: 0.4),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  report.status,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    color: statusColor,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              const Icon(Icons.chevron_right, size: 18),
-            ],
-          ),
-        ),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                AdminIncidentDetailsScreen(report: report),
-          ),
-        ),
-      ),
-    );
+  String _formatDate(DateTime date) {
+    return '${date.day}/${date.month}/${date.year} '
+        '${date.hour.toString().padLeft(2, '0')}:'
+        '${date.minute.toString().padLeft(2, '0')}';
   }
 
   Color _statusColor(String status) {
     switch (status) {
       case 'Assigned':
-        return Colors.amber;
-      case 'Accepted':
-      case 'In progress':
         return Colors.blue;
-      case 'Submitted for verification':
+      case 'Accepted':
+        return Colors.indigo;
+      case 'In progress':
         return Colors.orange;
-      case 'Resolved':
-        return Colors.green;
+      case 'Submitted for verification':
+        return Colors.deepOrange;
       default:
         return Colors.grey;
     }
   }
-}
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+  Widget _buildDropdown({
+    required String label,
+    required String value,
+    required List<String> options,
+    required ValueChanged<String?> onChanged,
+  }) {
+    final colors = context.palette;
 
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.timeline_outlined,
-            size: 56,
-            color: context.palette.primary,
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+      ),
+      items: options.map((option) {
+        return DropdownMenuItem<String>(
+          value: option,
+          child: Text(
+            option,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: colors.textPrimary),
           ),
-          const SizedBox(height: 16),
+        );
+      }).toList(),
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _buildFilters(
+    List<String> workers,
+    List<String> departments,
+    List<String> categories,
+  ) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: [
+            TextField(
+              controller: _searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Search reports...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() {});
+                  },
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildDropdown(
+              label: 'Filter by Status',
+              value: _selectedStatus,
+              options: _statusOptions,
+              onChanged: (value) {
+                setState(() {
+                  _selectedStatus = value ?? 'All';
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildDropdown(
+              label: 'Filter by Worker',
+              value: _selectedWorker,
+              options: ['All', ...workers],
+              onChanged: (value) {
+                setState(() {
+                  _selectedWorker = value ?? 'All';
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildDropdown(
+              label: 'Filter by Department',
+              value: _selectedDepartment,
+              options: ['All', ...departments],
+              onChanged: (value) {
+                setState(() {
+                  _selectedDepartment = value ?? 'All';
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildDropdown(
+              label: 'Filter by Category',
+              value: _selectedCategory,
+              options: ['All', ...categories],
+              onChanged: (value) {
+                setState(() {
+                  _selectedCategory = value ?? 'All';
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _selectedStatus = 'All';
+                    _selectedWorker = 'All';
+                    _selectedDepartment = 'All';
+                    _selectedCategory = 'All';
+                    _searchController.clear();
+                  });
+                },
+                icon: const Icon(Icons.filter_alt_off),
+                label: const Text('Clear Filters'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReportCard(LocalIssueReport report) {
+    final colors = context.palette;
+    final statusColor = _statusColor(report.status);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => AdminIncidentDetailsScreen(
+                report: report,
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      report.category,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      report.status,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                report.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _infoRow(
+                Icons.confirmation_number_outlined,
+                'Report ID',
+                report.id,
+              ),
+              _infoRow(
+                Icons.person_outline,
+                'Worker',
+                report.assignedWorkerName ?? 'Not assigned',
+              ),
+              _infoRow(
+                Icons.business_outlined,
+                'Department',
+                _displayDepartment(report.department),
+              ),
+              _infoRow(
+                Icons.location_on_outlined,
+                'Location',
+                report.address,
+              ),
+              _infoRow(
+                Icons.calendar_today_outlined,
+                'Created',
+                _formatDate(report.createdAt),
+              ),
+              if (report.priority != null)
+                _infoRow(
+                  Icons.flag_outlined,
+                  'Priority',
+                  report.priority!,
+                ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'View Details  →',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow(
+    IconData icon,
+    String label,
+    String value,
+  ) {
+    final colors = context.palette;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: colors.primary),
+          const SizedBox(width: 8),
           Text(
-            'No active tasks',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: context.palette.textPrimary,
+            '$label: ',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: colors.textMuted,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Assigned, in-progress, and verification-pending tasks will appear here.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: context.palette.textSecondary,
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.textPrimary,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Work Progress'),
+        actions: const [
+          ThemeToggleButton(),
+        ],
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirestoreService.instance.getWorkersStream(),
+        builder: (context, workerSnapshot) {
+          if (workerSnapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Unable to load workers:\n${workerSnapshot.error}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.red),
+                ),
+              ),
+            );
+          }
+
+          if (workerSnapshot.connectionState ==
+                  ConnectionState.waiting &&
+              !workerSnapshot.hasData) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          final workerNames = <String, String>{};
+          final workerOptions = <String>[];
+
+          for (final document in workerSnapshot.data?.docs ?? []) {
+            final data = _readMap(document.data());
+
+            if (_readString(data['role'])?.toLowerCase() != 'worker') {
+              continue;
+            }
+
+            final name = _readString(data['name']) ??
+                _readString(data['fullName']) ??
+                'Worker';
+
+            workerNames[document.id] = name;
+            workerOptions.add(name);
+          }
+
+          return StreamBuilder<QuerySnapshot>(
+            stream: FirestoreService.instance.getAllReports(),
+            builder: (context, reportSnapshot) {
+              if (reportSnapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'Unable to load reports:\n${reportSnapshot.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ),
+                );
+              }
+
+              if (reportSnapshot.connectionState ==
+                      ConnectionState.waiting &&
+                  !reportSnapshot.hasData) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              final reports = <LocalIssueReport>[];
+
+              for (final document in reportSnapshot.data?.docs ?? []) {
+                try {
+                  final data = _readMap(document.data());
+
+                  final status =
+                      _readString(data['status']) ?? 'Reported';
+
+                  const activeStatuses = [
+                    'Assigned',
+                    'Accepted',
+                    'In progress',
+                    'Submitted for verification',
+                  ];
+
+                  if (!activeStatuses.contains(status)) {
+                    continue;
+                  }
+
+                  reports.add(
+                    _convertReport(document, workerNames),
+                  );
+                } catch (error) {
+                  debugPrint(
+                    'Unable to convert report ${document.id}: $error',
+                  );
+                }
+              }
+
+              final departments = reports
+                  .map((report) => report.department)
+                  .whereType<String>()
+                  .where((value) => value.isNotEmpty)
+                  .toSet()
+                  .toList()
+                ..sort();
+
+              final categories = reports
+                  .map((report) => report.category)
+                  .where((value) => value.isNotEmpty)
+                  .toSet()
+                  .toList()
+                ..sort();
+
+              final filteredReports = reports.where((report) {
+                return _matchesFilters(
+                  report,
+                  report.assignedTo ?? '',
+                );
+              }).toList()
+                ..sort(
+                  (a, b) => b.createdAt.compareTo(a.createdAt),
+                );
+
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    'Active Work Overview',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'Monitor reports assigned to workers and their progress.',
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildFilters(
+                    workerOptions,
+                    departments,
+                    categories,
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        'Active Reports',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${filteredReports.length} found',
+                        style: TextStyle(
+                          color: context.palette.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (filteredReports.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 45),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.assignment_outlined,
+                            size: 55,
+                            color: context.palette.textMuted,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No matching active reports found.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: context.palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ...filteredReports.map(_buildReportCard),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
 }

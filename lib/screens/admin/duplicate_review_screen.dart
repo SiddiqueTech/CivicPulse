@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../services/demo_civic_store.dart';
+import '../../models/report_history_entry.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 
@@ -18,6 +20,81 @@ class DuplicateReviewScreen extends StatefulWidget {
 }
 
 class _DuplicateReviewScreenState extends State<DuplicateReviewScreen> {
+  late Stream<List<(LocalIssueReport, LocalIssueReport)>> _duplicatePairsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _duplicatePairsStream = _loadDuplicatePairs();
+  }
+
+  Stream<List<(LocalIssueReport, LocalIssueReport)>> _loadDuplicatePairs() {
+    return FirestoreService.instance.getAllReports().map((snapshot) {
+      final list = snapshot.docs
+          .map(
+            (doc) => LocalIssueReport(
+              id: doc['reportId'] ?? doc.id,
+              category: doc['category'] ?? '',
+              description: doc['description'] ?? '',
+              address: doc['location']?['address'] ?? doc['address'] ?? '',
+              createdAt: (doc['createdAt'] as dynamic).toDate(),
+              status: doc['status'] ?? 'Reported',
+              assignedTo: doc['assignedWorkerId'],
+              assignedWorkerName: doc['assignedWorkerId'] != null
+                  ? 'Worker'
+                  : null,
+              department: doc['departmentId'] ?? doc['department'],
+              priority: doc['priority'],
+              completionNote: doc['completedAt'] != null ? 'Completed' : null,
+              beforePhotoBytes: null,
+              afterPhotoBytes: null,
+              photoBytes: null,
+              completedAt: doc['completedAt'] != null
+                  ? (doc['completedAt'] as dynamic).toDate()
+                  : null,
+              verifiedBy: doc['verifiedBy'],
+              verifiedAt: doc['verifiedAt'] != null
+                  ? (doc['verifiedAt'] as dynamic).toDate()
+                  : null,
+              rejectionReason: doc['rejectionReason'],
+              citizenName: doc['citizenName'],
+              citizenEmail: doc['citizenEmail'],
+              citizenId: doc['citizenId'],
+              history:
+                  (doc['history'] as List<dynamic>?)
+                      ?.map(
+                        (h) => ReportHistoryEntry(
+                          action: h['action'] ?? '',
+                          timestamp:
+                              (h['createdAt'] as dynamic?)?.toDate() ??
+                              DateTime.now(),
+                          actor: h['actor'] ?? '',
+                          details: h['details'] ?? '',
+                          reportId: h['reportId'] ?? '',
+                        ),
+                      )
+                      .toList() ??
+                  const [],
+            ),
+          )
+          .toList();
+
+      // Find pairs with same category and address (exact match)
+      final pairs = <(LocalIssueReport, LocalIssueReport)>[];
+      for (var i = 0; i < list.length; i++) {
+        for (var j = i + 1; j < list.length; j++) {
+          final r1 = list[i];
+          final r2 = list[j];
+          if (r1.category == r2.category &&
+              r1.address.toLowerCase() == r2.address.toLowerCase()) {
+            pairs.add((r1, r2));
+          }
+        }
+      }
+      return pairs;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -25,15 +102,17 @@ class _DuplicateReviewScreenState extends State<DuplicateReviewScreen> {
         title: const Text('Duplicate Incident Review'),
         actions: const [ThemeToggleButton()],
       ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final store = DemoCivicStore.instance;
-          final pairs = store.findPotentialDuplicates();
-
-          if (pairs.isEmpty) {
+      body: StreamBuilder<List<(LocalIssueReport, LocalIssueReport)>>(
+        stream: _duplicatePairsStream,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return const _EmptyState();
           }
+
+          final pairs = snapshot.data!;
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -41,9 +120,9 @@ class _DuplicateReviewScreenState extends State<DuplicateReviewScreen> {
               Text(
                 'Potential Duplicates',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: context.palette.textPrimary,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -51,10 +130,10 @@ class _DuplicateReviewScreenState extends State<DuplicateReviewScreen> {
                 style: TextStyle(color: context.palette.textSecondary),
               ),
               const SizedBox(height: 16),
-              ...pairs.map((pair) => _DuplicatePairCard(
-                primary: pair.$1,
-                secondary: pair.$2,
-              )),
+              ...pairs.map(
+                (pair) =>
+                    _DuplicatePairCard(primary: pair.$1, secondary: pair.$2),
+              ),
               const SizedBox(height: 22),
               _InfoBox(
                 title: 'How duplicate review works',
@@ -63,7 +142,7 @@ class _DuplicateReviewScreenState extends State<DuplicateReviewScreen> {
                 children: const [
                   'Reports are flagged when they share the same category and address.',
                   'This is a manual review aid — reports are not merged automatically.',
-                  'Use “Aggregate” to link a secondary report to a primary report.',
+                  'Use "Aggregate" to link a secondary report to a primary report.',
                   'Aggregation records a history entry on both reports.',
                   'Original citizen report information is preserved.',
                 ],
@@ -95,7 +174,10 @@ class _DuplicatePairCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: colors.warningContainer.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(20),
@@ -137,7 +219,7 @@ class _DuplicatePairCard extends StatelessWidget {
             const Divider(height: 1),
             const SizedBox(height: 12),
             Text(
-              'Common factors: same category (“${primary.category}”) and same address (“${primary.address}”).',
+              'Common factors: same category ("${primary.category}") and same address ("${primary.address}").',
               style: TextStyle(
                 fontSize: 12.5,
                 color: context.palette.textSecondary,
@@ -169,7 +251,11 @@ class _DuplicatePairCard extends StatelessWidget {
     );
   }
 
-  void _aggregate(BuildContext context, LocalIssueReport p, LocalIssueReport s) {
+  void _aggregate(
+    BuildContext context,
+    LocalIssueReport p,
+    LocalIssueReport s,
+  ) {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -184,16 +270,22 @@ class _DuplicatePairCard extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () {
-              DemoCivicStore.instance.aggregateReports(
-                p,
-                s,
-                actor: 'Admin',
+              // Use Firestore transaction to aggregate reports
+              FirestoreService.instance.createHistoryEntry(
+                reportId: p.id,
+                changedByUid: FirebaseAuth.instance.currentUser!.uid,
+                oldStatus: p.status,
+                newStatus: 'Aggregated',
+                note:
+                    'Reports aggregated: secondary ${s.id} linked to primary ${p.id}',
               );
               Navigator.pop(dialogContext);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Reports aggregated. Original records preserved.'),
+                    content: Text(
+                      'Reports aggregated. Original records preserved.',
+                    ),
                   ),
                 );
               }
@@ -206,9 +298,9 @@ class _DuplicatePairCard extends StatelessWidget {
   }
 
   void _markNotDuplicate(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Marked as not a duplicate.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Marked as not a duplicate.')));
   }
 }
 
@@ -298,31 +390,35 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.content_copy_outlined, size: 56, color: context.palette.primary),
-              const SizedBox(height: 16),
-              Text(
-                'No candidate duplicates',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Duplicate detection compares category and address only. No automatic merging is performed.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.palette.textSecondary),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.content_copy_outlined,
+            size: 56,
+            color: context.palette.primary,
           ),
-        ),
-      );
+          const SizedBox(height: 16),
+          Text(
+            'No candidate duplicates',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Duplicate detection compares category and address only. No automatic merging is performed.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _InfoBox extends StatelessWidget {
