@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../services/user_profile_store.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/theme_toggle_button.dart';
@@ -65,7 +66,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: Icon(Icons.photo_library_outlined, color: colors.primary),
+                  leading: Icon(
+                    Icons.photo_library_outlined,
+                    color: colors.primary,
+                  ),
                   title: const Text('Pick from Gallery'),
                   onTap: () {
                     Navigator.pop(context);
@@ -73,7 +77,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                   },
                 ),
                 ListTile(
-                  leading: Icon(Icons.camera_alt_outlined, color: colors.primary),
+                  leading: Icon(
+                    Icons.camera_alt_outlined,
+                    color: colors.primary,
+                  ),
                   title: const Text('Take from Camera'),
                   onTap: () {
                     Navigator.pop(context);
@@ -116,18 +123,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       ),
     );
     if (shouldLogout == true && mounted) {
-      // Admin privileges are not editable via profile. Logout resets to
-      // Citizen defaults; admin re-authorization must come from the identity service.
-      UserProfileStore.instance.updateProfile(
-        name: 'CivicPulse Citizen',
-        email: 'citizen@civicpulse.app',
-        phone: '+91 XXXXX XXXXX',
-        role: 'Citizen',
-        workerApproved: false,
-        adminAuthorized: false,
-        department: null,
-        clearImage: true,
-      );
+      // Admin privileges are not editable via profile. Logout signs out and
+      // clears session; admin re-authorization comes from the identity service.
+      await AuthService.instance.logout();
+      if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -186,7 +185,9 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                           color: context.palette.primary,
                           shape: BoxShape.circle,
                           border: Border.all(
-                              color: context.palette.surface, width: 2),
+                            color: context.palette.surface,
+                            width: 2,
+                          ),
                         ),
                         child: Icon(
                           Icons.camera_alt,
@@ -256,10 +257,14 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                   return Card(
                     child: ListTile(
                       leading: Icon(
-                        isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                        isDark
+                            ? Icons.dark_mode_rounded
+                            : Icons.light_mode_rounded,
                         color: context.palette.primary,
                       ),
-                      title: Text(isDark ? 'Dark mode is on' : 'Light mode is on'),
+                      title: Text(
+                        isDark ? 'Dark mode is on' : 'Light mode is on',
+                      ),
                       subtitle: Text(
                         isDark
                             ? 'Tap the sun button in the top bar to switch to Light Mode.'
@@ -289,7 +294,9 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                 subtitle: 'Send a message to the project team',
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ContactSupportScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const ContactSupportScreen(),
+                  ),
                 ),
               ),
               const SizedBox(height: 22),
@@ -301,7 +308,9 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                 subtitle: 'University semester project',
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const AboutCivicPulseScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const AboutCivicPulseScreen(),
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -347,9 +356,9 @@ class _NotAuthorizedScreen extends StatelessWidget {
                 'Admin access not authorized',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -407,7 +416,9 @@ class _SettingTile extends StatelessWidget {
         leading: Icon(icon, color: colors.primary),
         title: Text(title),
         subtitle: Text(subtitle),
-        trailing: trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
+        trailing:
+            trailing ??
+            (onTap != null ? const Icon(Icons.chevron_right) : null),
         onTap: onTap,
       ),
     );

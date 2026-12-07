@@ -1,58 +1,196 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import '../../services/demo_civic_store.dart';
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../models/local_issue_report.dart';
 import '../../services/user_profile_store.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../settings/settings_screen.dart';
 import '../shared/app_screens.dart';
+import '../auth/login_screen.dart';
 import 'category_screen.dart';
 
 class CitizenDashboardScreen extends StatefulWidget {
   const CitizenDashboardScreen({super.key});
 
   @override
-  State<CitizenDashboardScreen> createState() => _CitizenDashboardScreenState();
+  State<CitizenDashboardScreen> createState() =>
+      _CitizenDashboardScreenState();
 }
 
 class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     with SingleTickerProviderStateMixin {
   int selectedTab = 0;
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  final GlobalKey<ScaffoldState> _scaffoldKey =
+  GlobalKey<ScaffoldState>();
+
   late AnimationController _drawerController;
+
   bool _drawerOpen = false;
+
+  StreamSubscription<QuerySnapshot>? _reportsSubscription;
+
+  List<LocalIssueReport> _reports = [];
+
+  bool _hasStreamError = false;
 
   @override
   void initState() {
     super.initState();
+
     _drawerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 250),
+    );
+
+    _initFirestoreListener();
+  }
+
+  void _initFirestoreListener() {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      debugPrint(
+        'Citizen dashboard: no authenticated user; '
+            'report listener not started.',
+      );
+      return;
+    }
+
+    _reportsSubscription = FirestoreService.instance
+        .getReportsByCitizen(user.uid)
+        .listen(
+          (snapshot) {
+        if (!mounted) return;
+
+        final reports = <LocalIssueReport>[];
+
+        // Parse each document independently.
+        // One malformed document must not prevent other
+        // valid citizen reports from appearing.
+        for (final doc in snapshot.docs) {
+          try {
+            reports.add(
+              LocalIssueReport.fromFirestore(
+                doc,
+                citizenId: user.uid,
+              ),
+            );
+          } catch (error, stackTrace) {
+            debugPrint(
+              'Skipping malformed report document '
+                  '${doc.id}: $error',
+            );
+
+            debugPrint('$stackTrace');
+          }
+        }
+
+        reports.sort(
+              (a, b) => b.createdAt.compareTo(a.createdAt),
+        );
+
+        if (!mounted) return;
+
+        setState(() {
+          _hasStreamError = false;
+
+          _reports
+            ..clear()
+            ..addAll(reports);
+        });
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint(
+          'Citizen reports Firestore stream error: $error',
+        );
+
+        debugPrint('$stackTrace');
+
+        if (!mounted) return;
+
+        setState(() {
+          _hasStreamError = true;
+        });
+      },
     );
   }
 
   @override
   void dispose() {
+    _reportsSubscription?.cancel();
     _drawerController.dispose();
+
     super.dispose();
   }
 
   void _toggleDrawer() {
     if (_drawerOpen) {
       _drawerController.reverse();
-      setState(() => _drawerOpen = false);
+
+      setState(() {
+        _drawerOpen = false;
+      });
     } else {
       _drawerController.forward();
-      setState(() => _drawerOpen = true);
+
+      setState(() {
+        _drawerOpen = true;
+      });
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    _toggleDrawer();
+
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Logout'),
+        content: const Text(
+          'Are you sure you want to logout?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout == true && mounted) {
+      await AuthService.instance.logout();
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const LoginScreen(),
+        ),
+            (route) => false,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasUnread = DemoCivicStore.instance.reports.isNotEmpty;
+
     return Scaffold(
       key: _scaffoldKey,
+
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Menu',
@@ -69,33 +207,29 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             children: [
               IconButton(
                 tooltip: 'Notifications',
-                onPressed: () => _open(const NotificationsScreen()),
-                icon: const Icon(Icons.notifications_none),
-              ),
-              if (hasUnread)
-                Positioned(
-                  right: 8,
-                  top: 8,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+                onPressed: () {
+                  _open(const NotificationsScreen());
+                },
+                icon: const Icon(
+                  Icons.notifications_none,
                 ),
+              ),
             ],
           ),
         ],
       ),
+
       body: Stack(
         children: [
           _tabBody(scheme),
+
           AnimatedBuilder(
             animation: _drawerController,
             builder: (context, child) {
-              if (_drawerController.value == 0) return const SizedBox.shrink();
+              if (_drawerController.value == 0) {
+                return const SizedBox.shrink();
+              }
+
               return GestureDetector(
                 onTap: _toggleDrawer,
                 child: Container(
@@ -106,10 +240,13 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
               );
             },
           ),
+
           AnimatedBuilder(
             animation: _drawerController,
             builder: (context, child) {
-              final offset = (1 - _drawerController.value) * -280;
+              final offset =
+                  (1 - _drawerController.value) * -280;
+
               return Positioned(
                 left: offset,
                 top: 0,
@@ -130,38 +267,54 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.18),
+                          color: Colors.black.withValues(
+                            alpha: 0.18,
+                          ),
                           blurRadius: 16,
                           offset: const Offset(3, 0),
                         ),
                       ],
                     ),
+
                     child: SafeArea(
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment:
+                            CrossAxisAlignment.start,
                             children: [
                               AnimatedBuilder(
-                                animation: UserProfileStore.instance,
+                                animation:
+                                UserProfileStore.instance,
                                 builder: (context, _) {
                                   final profile =
-                                      UserProfileStore.instance.profile;
-                                  final email = profile.email.isEmpty
+                                      UserProfileStore
+                                          .instance.profile;
+
+                                  final email =
+                                  profile.email.isEmpty
                                       ? 'Add Email'
                                       : profile.email;
-                                  final phone = profile.phone.isEmpty
+
+                                  final phone =
+                                  profile.phone.isEmpty
                                       ? 'Add Phone Number'
                                       : profile.phone;
 
                                   return InkWell(
                                     onTap: () {
-                                      setState(() => selectedTab = 3);
+                                      setState(() {
+                                        selectedTab = 3;
+                                      });
+
                                       _toggleDrawer();
                                     },
+
                                     child: Container(
                                       width: double.infinity,
-                                      padding: const EdgeInsets.all(18),
+                                      padding:
+                                      const EdgeInsets.all(18),
+
                                       decoration: BoxDecoration(
                                         gradient: LinearGradient(
                                           colors: [
@@ -171,17 +324,21 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                           begin: Alignment.topLeft,
                                           end: Alignment.bottomRight,
                                         ),
-                                        borderRadius: const BorderRadius.only(
-                                          topRight: Radius.circular(18),
+                                        borderRadius:
+                                        const BorderRadius.only(
+                                          topRight:
+                                          Radius.circular(18),
                                         ),
                                       ),
+
                                       child: Column(
                                         crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                         children: [
                                           CircleAvatar(
                                             radius: 32,
-                                            backgroundColor: scheme.primary,
+                                            backgroundColor:
+                                            scheme.primary,
                                             backgroundImage:
                                             profile.imageBytes != null
                                                 ? MemoryImage(
@@ -192,35 +349,47 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                             ),
                                             child: null,
                                           ),
+
                                           const SizedBox(height: 12),
+
                                           Text(
                                             profile.name,
                                             maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            overflow:
+                                            TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 16,
-                                              fontWeight: FontWeight.w800,
+                                              fontWeight:
+                                              FontWeight.w800,
                                               color: scheme.onSurface,
                                             ),
                                           ),
+
                                           const SizedBox(height: 4),
+
                                           Text(
                                             email,
                                             maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            overflow:
+                                            TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 12.5,
-                                              color: scheme.onSurfaceVariant,
+                                              color: scheme
+                                                  .onSurfaceVariant,
                                             ),
                                           ),
+
                                           const SizedBox(height: 2),
+
                                           Text(
                                             phone,
                                             maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            overflow:
+                                            TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 12.5,
-                                              color: scheme.onSurfaceVariant,
+                                              color: scheme
+                                                  .onSurfaceVariant,
                                             ),
                                           ),
                                         ],
@@ -229,7 +398,9 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                   );
                                 },
                               ),
+
                               const SizedBox(height: 6),
+
                               Expanded(
                                 child: ListView(
                                   padding: EdgeInsets.zero,
@@ -239,43 +410,74 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                       label: 'Home',
                                       color: scheme.primary,
                                       onTap: () {
-                                        setState(() => selectedTab = 0);
+                                        setState(() {
+                                          selectedTab = 0;
+                                        });
+
                                         _toggleDrawer();
                                       },
                                     ),
+
+                                    _DrawerTile(
+                                      icon: Icons.add_circle_outline,
+                                      label: 'Report an Issue',
+                                      color: scheme.primary,
+                                      onTap: () {
+                                        _toggleDrawer();
+
+                                        _open(
+                                          const CategoryScreen(),
+                                        );
+                                      },
+                                    ),
+
                                     _DrawerTile(
                                       icon: Icons.assignment_outlined,
                                       label: 'My Reports',
                                       color: scheme.tertiary,
                                       onTap: () {
-                                        setState(() => selectedTab = 1);
+                                        setState(() {
+                                          selectedTab = 1;
+                                        });
+
                                         _toggleDrawer();
                                       },
                                     ),
+
                                     _DrawerTile(
                                       icon: Icons.search,
                                       label: 'Search',
                                       color: scheme.secondary,
                                       onTap: () {
-                                        setState(() => selectedTab = 2);
+                                        setState(() {
+                                          selectedTab = 2;
+                                        });
+
                                         _toggleDrawer();
                                       },
                                     ),
+
                                     _DrawerTile(
                                       icon: Icons.person_outline,
                                       label: 'Profile',
                                       color: scheme.primary,
                                       onTap: () {
-                                        setState(() => selectedTab = 3);
+                                        setState(() {
+                                          selectedTab = 3;
+                                        });
+
                                         _toggleDrawer();
                                       },
                                     ),
                                   ],
                                 ),
                               ),
+
                               const Divider(height: 1),
+
                               Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
+                                padding:
+                                const EdgeInsets.only(bottom: 8),
                                 child: Column(
                                   children: [
                                     _DrawerTile(
@@ -284,17 +486,31 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                       color: scheme.onSurfaceVariant,
                                       onTap: () {
                                         _toggleDrawer();
-                                        _open(const SettingsScreen());
+
+                                        _open(
+                                          const SettingsScreen(),
+                                        );
                                       },
                                     ),
+
                                     _DrawerTile(
                                       icon: Icons.help_outline,
                                       label: 'Help & FAQs',
                                       color: scheme.onSurfaceVariant,
                                       onTap: () {
                                         _toggleDrawer();
-                                        _open(const HelpScreen());
+
+                                        _open(
+                                          const HelpScreen(),
+                                        );
                                       },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.logout,
+                                      label: 'Logout',
+                                      color: Colors.red,
+                                      onTap: () => _confirmLogout(),
                                     ),
                                   ],
                                 ),
@@ -311,9 +527,31 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
           ),
         ],
       ),
+
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          _open(const CategoryScreen());
+        },
+        icon: const Icon(
+          Icons.add_a_photo_outlined,
+        ),
+        label: const Text(
+          'Report Issue',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+      ),
+
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedTab,
-        onDestinationSelected: (value) => setState(() => selectedTab = value),
+        onDestinationSelected: (value) {
+          setState(() {
+            selectedTab = value;
+          });
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -325,7 +563,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             selectedIcon: Icon(Icons.assignment),
             label: 'My Reports',
           ),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+          NavigationDestination(
+            icon: Icon(Icons.search),
+            label: 'Search',
+          ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
@@ -340,256 +581,367 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     switch (selectedTab) {
       case 1:
         return const MyReportsScreen();
+
       case 2:
         return const SearchReportsScreen();
+
       case 3:
         return const CitizenProfileScreen();
     }
 
-    return AnimatedBuilder(
-      animation: DemoCivicStore.instance,
-      builder: (context, _) {
-        final reports = DemoCivicStore.instance.reports;
-        final totalReports = reports.length;
-        final pending = reports.where(
-              (r) => r.status == 'Reported' || r.status == 'Verified',
-        ).length;
-        final inProgress =
-            reports.where((r) => r.status == 'In progress').length;
-        final resolved =
-            reports.where((r) => r.status == 'Resolved').length;
-        final profile = UserProfileStore.instance.profile;
+    return _buildDashboardBody(scheme);
+  }
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-          children: [
-            _WelcomeSection(profile: profile, scheme: scheme),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton.icon(
-                onPressed: () => _open(const CategoryScreen()),
-                icon: const Icon(Icons.add_circle_outline, size: 20),
-                label: const Text(
-                  'Report a Community Issue',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  elevation: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Your Impact',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate:
-              const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 1.6,
-              ),
-              itemCount: 4,
-              itemBuilder: (_, index) {
-                final items = [
-                  _StatGridItem(
-                    value: '$totalReports',
-                    label: 'Total Reports',
-                    icon: Icons.receipt_long_outlined,
-                    color: scheme.primary,
-                  ),
-                  _StatGridItem(
-                    value: '$pending',
-                    label: 'Pending / Review',
-                    icon: Icons.pending_outlined,
-                    color: Colors.amber,
-                  ),
-                  _StatGridItem(
-                    value: '$inProgress',
-                    label: 'In Progress',
-                    icon: Icons.timelapse_outlined,
-                    color: Colors.blueAccent,
-                  ),
-                  _StatGridItem(
-                    value: '$resolved',
-                    label: 'Resolved',
-                    icon: Icons.check_circle_outline,
-                    color: Colors.green,
-                  ),
-                ];
+  Widget _buildDashboardBody(ColorScheme scheme) {
+    final profile = UserProfileStore.instance.profile;
 
-                return Card(
-                  elevation: 1,
-                  shadowColor: Colors.black.withValues(alpha: 0.05),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: context.palette.border),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          items[index].icon,
-                          color: items[index].color,
-                          size: 18,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          items[index].value,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: items[index].color,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          items[index].label,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+      children: [
+        if (_hasStreamError) ...[
+          const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Text(
+              'Unable to load reports. Please check your connection and try again.',
+              style: TextStyle(
+                color: Colors.red,
+              ),
             ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Recent reports',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => selectedTab = 1),
-                  child: const Text('View all'),
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        _WelcomeSection(
+          profile: profile,
+          scheme: scheme,
+        ),
+
+        const SizedBox(height: 14),
+
+        // Prominent Report an Issue Banner
+        InkWell(
+          onTap: () {
+            _open(const CategoryScreen());
+          },
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  scheme.primary,
+                  scheme.secondary,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: 0.3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            if (reports.isEmpty)
-              _EmptyStateCard(
-                icon: Icons.location_city_outlined,
-                title: 'No reports yet',
-                detail: 'Your submitted reports will show here.',
-                color: scheme.primary,
-              )
-            else
-              ...reports
-                  .take(3)
-                  .map(
-                    (report) => Card(
-                  elevation: 1,
-                  shadowColor: Colors.black.withValues(alpha: 0.05),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: context.palette.border),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
                   ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: scheme.primaryContainer,
-                      foregroundColor: scheme.primary,
-                      child: Icon(
-                        Icons.report_outlined,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    title: Text(
-                      report.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: scheme.onSurface),
-                    ),
-                    subtitle: Text(
-                      '${report.id} · ${report.address}\n${report.status}',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                    isThreeLine: true,
-                    onTap: () =>
-                        _open(ReportTrackingScreen(report: report)),
+                  child: const Icon(
+                    Icons.add_a_photo_outlined,
+                    color: Colors.white,
+                    size: 28,
                   ),
                 ),
-              ),
-            const SizedBox(height: 24),
-            Text(
-              'More',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
+
+                const SizedBox(width: 14),
+
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Report an Issue',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Report potholes, water leaks, sanitation & more',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ],
             ),
-            Card(
-              elevation: 1,
-              shadowColor: Colors.black.withValues(alpha: 0.05),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: context.palette.border),
-              ),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.history),
-                    title: const Text('Incident history'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _open(const IncidentHistoryScreen()),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.help_outline),
-                    title: const Text('Help and FAQs'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _open(const HelpScreen()),
-                  ),
-                ],
-              ),
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
+        // Personal Statistics Section
+        Text(
+          'My Reports',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.6,
+          children: [
+            _StatCard(
+              icon: Icons.receipt_long_outlined,
+              color: scheme.primary,
+              label: 'My Total Reports',
+              value: _reports.length.toString(),
+            ),
+
+            _StatCard(
+              icon: Icons.pending_outlined,
+              color: Colors.amber,
+              label: 'Pending / Review',
+              value: _reports
+                  .where(
+                    (r) =>
+                r.status == 'Reported' ||
+                    r.status == 'Verified',
+              )
+                  .length
+                  .toString(),
+            ),
+
+            _StatCard(
+              icon: Icons.schedule_outlined,
+              color: Colors.orange,
+              label: 'Awaiting Admin Review',
+              value: _reports
+                  .where(
+                    (r) =>
+                r.status == 'Submitted for verification',
+              )
+                  .length
+                  .toString(),
+            ),
+
+            _StatCard(
+              icon: Icons.remove_circle_outlined,
+              color: Colors.red,
+              label: 'Rejected Reports',
+              value: _reports
+                  .where((r) => r.status == 'Rejected')
+                  .length
+                  .toString(),
             ),
           ],
-        );
-      },
+        ),
+
+        const SizedBox(height: 24),
+
+        // Public City Statistics Section
+        Text(
+          'City Overview',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.6,
+          children: [
+            _CityStatCard(
+              icon: Icons.assignment_outlined,
+              color: scheme.primary,
+              label: 'Total Issues Reported',
+              value: _reports.length.toString(),
+            ),
+
+            _CityStatCard(
+              icon: Icons.check_circle_outline,
+              color: Colors.green,
+              label: 'Total Issues Resolved',
+              value: _reports
+                  .where((r) => r.status == 'Resolved')
+                  .length
+                  .toString(),
+            ),
+
+            _CityStatCard(
+              icon: Icons.schedule_outlined,
+              color: Colors.orange,
+              label: 'Awaiting Admin Review',
+              value: _reports
+                  .where(
+                    (r) =>
+                r.status == 'Submitted for verification',
+              )
+                  .length
+                  .toString(),
+            ),
+
+            _CityStatCard(
+              icon: Icons.remove_circle_outlined,
+              color: Colors.red,
+              label: 'Rejected Reports',
+              value: _reports
+                  .where((r) => r.status == 'Rejected')
+                  .length
+                  .toString(),
+            ),
+
+            _CityStatCard(
+              icon: Icons.analytics_outlined,
+              color: scheme.primary,
+              label: 'Resolution Rate',
+              value: _reports.isNotEmpty
+                  ? '${(_reports.where((r) => r.status == 'Resolved').length / _reports.length * 100).roundToDouble()}%'
+                  : '0%',
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'My Recent Reports',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+
+            TextButton(
+              onPressed: () => _open(const MyReportsScreen()),
+              child: const Text('View all'),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        if (_reports.isEmpty)
+          _EmptyStateCard(
+            icon: Icons.location_city_outlined,
+            title: 'No reports yet',
+            detail: 'Your submitted reports will show here.',
+            color: scheme.primary,
+          )
+        else
+          ..._reports
+              .take(3)
+              .map(
+                (report) => _ReportListTile(
+              report: report,
+              onTap: () {
+                _open(
+                  ReportTrackingScreen(report: report),
+                );
+              },
+            ),
+          ),
+
+        const SizedBox(height: 24),
+
+        Text(
+          'More',
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+          ),
+        ),
+
+        Card(
+          elevation: 1,
+          shadowColor: Colors.black.withValues(alpha: 0.05),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: context.palette.border,
+            ),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: const Text('Incident history'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  _open(const IncidentHistoryScreen());
+                },
+              ),
+
+              const Divider(height: 1),
+
+              ListTile(
+                leading: const Icon(Icons.help_outline),
+                title: const Text('Help and FAQs'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  _open(const HelpScreen());
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  void _open(Widget page) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  void _open(Widget page) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => page,
+      ),
+    );
+  }
 }
 
 class _WelcomeSection extends StatelessWidget {
-  const _WelcomeSection({required this.profile, required this.scheme});
+  const _WelcomeSection({
+    required this.profile,
+    required this.scheme,
+  });
 
   final UserProfile profile;
   final ColorScheme scheme;
@@ -609,7 +961,9 @@ class _WelcomeSection extends StatelessWidget {
               : const AssetImage('assets/profile.jpg'),
           child: null,
         ),
+
         const SizedBox(width: 14),
+
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -621,7 +975,9 @@ class _WelcomeSection extends StatelessWidget {
                   color: scheme.onSurface,
                 ),
               ),
+
               const SizedBox(height: 4),
+
               Text(
                 'Together, we can make our community better.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -634,20 +990,6 @@ class _WelcomeSection extends StatelessWidget {
       ],
     );
   }
-}
-
-class _StatGridItem {
-  final String value;
-  final String label;
-  final IconData icon;
-  final Color color;
-
-  const _StatGridItem({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
 }
 
 class _EmptyStateCard extends StatelessWidget {
@@ -669,14 +1011,22 @@ class _EmptyStateCard extends StatelessWidget {
     shadowColor: Colors.black.withValues(alpha: 0.05),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: context.palette.border),
+      side: BorderSide(
+        color: context.palette.border,
+      ),
     ),
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          Icon(icon, size: 40, color: color),
+          Icon(
+            icon,
+            size: 40,
+            color: color,
+          ),
+
           const SizedBox(height: 8),
+
           Text(
             title,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -684,7 +1034,9 @@ class _EmptyStateCard extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
+
           const SizedBox(height: 3),
+
           Text(
             detail,
             style: TextStyle(
@@ -716,7 +1068,10 @@ class _DrawerTile extends StatelessWidget {
     final tileColor = color ?? scheme.primary;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 2,
+      ),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(12),
@@ -724,7 +1079,10 @@ class _DrawerTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 10,
+            ),
             child: Row(
               children: [
                 Container(
@@ -734,9 +1092,15 @@ class _DrawerTile extends StatelessWidget {
                     color: tileColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, color: tileColor, size: 20),
+                  child: Icon(
+                    icon,
+                    color: tileColor,
+                    size: 20,
+                  ),
                 ),
+
                 const SizedBox(width: 12),
+
                 Expanded(
                   child: Text(
                     label,
@@ -746,6 +1110,7 @@ class _DrawerTile extends StatelessWidget {
                     ),
                   ),
                 ),
+
                 Icon(
                   Icons.chevron_right,
                   size: 18,
@@ -755,6 +1120,197 @@ class _DrawerTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A statistic card for the dashboard.
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: colors.outline,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: color,
+              size: 18,
+            ),
+
+            const SizedBox(height: 4),
+
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+
+            const SizedBox(height: 2),
+
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10,
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A city overview statistic card.
+class _CityStatCard extends StatelessWidget {
+  const _CityStatCard({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: colors.outline,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: color,
+              size: 18,
+            ),
+
+            const SizedBox(height: 4),
+
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+
+            const SizedBox(height: 2),
+
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10,
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A list tile for a report in the recent reports list.
+class _ReportListTile extends StatelessWidget {
+  const _ReportListTile({
+    required this.report,
+    required this.onTap,
+  });
+
+  final LocalIssueReport report;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: colors.outline,
+        ),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: colors.primaryContainer,
+          foregroundColor: colors.primary,
+          child: Icon(
+            Icons.report_outlined,
+            color: colors.primary,
+          ),
+        ),
+
+        title: Text(
+          report.description,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: colors.onSurface,
+          ),
+        ),
+
+        subtitle: Text(
+          '${report.id} · ${report.address}\n${report.status}',
+          style: TextStyle(
+            color: colors.onSurfaceVariant,
+            fontSize: 12.5,
+          ),
+        ),
+
+        isThreeLine: true,
+        onTap: onTap,
       ),
     );
   }

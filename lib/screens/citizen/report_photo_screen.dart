@@ -68,7 +68,10 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: Icon(Icons.photo_library_outlined, color: colors.primary),
+                  leading: Icon(
+                    Icons.photo_library_outlined,
+                    color: colors.primary,
+                  ),
                   title: const Text('Pick from Gallery'),
                   onTap: () {
                     Navigator.pop(context);
@@ -76,7 +79,10 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
                   },
                 ),
                 ListTile(
-                  leading: Icon(Icons.camera_alt_outlined, color: colors.primary),
+                  leading: Icon(
+                    Icons.camera_alt_outlined,
+                    color: colors.primary,
+                  ),
                   title: const Text('Take from Camera'),
                   onTap: () {
                     Navigator.pop(context);
@@ -157,7 +163,10 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: IconButton(
-                                  icon: const Icon(Icons.edit, color: Colors.white),
+                                  icon: const Icon(
+                                    Icons.edit,
+                                    color: Colors.white,
+                                  ),
                                   onPressed: _showPhotoOptions,
                                   tooltip: 'Change photo',
                                 ),

@@ -2,42 +2,35 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../services/demo_civic_store.dart';
+import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
 
-/// Worker submits before/after work photos and a completion note.
-///
-/// Uses [ImagePicker] for gallery/camera selection (works on Android, iOS and
-/// web via the browser file picker). Selected images are shown as previews
-/// with validation before submission.
+/// Worker submits completion evidence (before/after photos) for a task.
 class WorkEvidenceScreen extends StatefulWidget {
-  const WorkEvidenceScreen({super.key, required this.report});
-
   final LocalIssueReport report;
+
+  const WorkEvidenceScreen({
+    super.key,
+    required this.report,
+  });
 
   @override
   State<WorkEvidenceScreen> createState() => _WorkEvidenceScreenState();
 }
 
 class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
-  final ImagePicker _picker = ImagePicker();
   final _noteController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
 
   Uint8List? _beforePhoto;
   Uint8List? _afterPhoto;
-  bool _submitting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _beforePhoto = widget.report.beforePhotoBytes;
-    _afterPhoto = widget.report.afterPhotoBytes;
-    _noteController.text = widget.report.completionNote ?? '';
-  }
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -45,519 +38,329 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage({required bool isBefore}) async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (image == null) return;
-    final bytes = await image.readAsBytes();
-    if (!mounted) return;
-    setState(() {
-      if (isBefore) {
-        _beforePhoto = bytes;
-      } else {
-        _afterPhoto = bytes;
-      }
-    });
+  Future<void> _pickPhoto(bool isBefore) async {
+    try {
+      final XFile? image = await showModalBottomSheet<XFile?>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Wrap(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text('Pick from Gallery'),
+                onTap: () async {
+                  final img =
+                      await _picker.pickImage(source: ImageSource.gallery);
+                  if (mounted) Navigator.pop(context, img);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text('Take Photo with Camera'),
+                onTap: () async {
+                  final img =
+                      await _picker.pickImage(source: ImageSource.camera);
+                  if (mounted) Navigator.pop(context, img);
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (image == null) return;
+
+      final bytes = await image.readAsBytes();
+
+      if (!mounted) return;
+
+      setState(() {
+        if (isBefore) {
+          _beforePhoto = bytes;
+        } else {
+          _afterPhoto = bytes;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not select image: $e')),
+      );
+    }
   }
 
-  Future<void> _pickCamera({required bool isBefore}) async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 85,
-    );
-    if (image == null) return;
-    final bytes = await image.readAsBytes();
-    if (!mounted) return;
-    setState(() {
-      if (isBefore) {
-        _beforePhoto = bytes;
-      } else {
-        _afterPhoto = bytes;
-      }
-    });
-  }
+  @override
+  Widget build(BuildContext context) {
+    final profile = UserProfileStore.instance.profile;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final currentStatus = widget.report.status;
 
-  void _removePhoto(bool isBefore) {
-    setState(() {
-      if (isBefore) {
-        _beforePhoto = null;
-      } else {
-        _afterPhoto = null;
-      }
-    });
-  }
+    final canSubmit = profile.isWorker &&
+        (widget.report.assignedTo == currentUid ||
+            widget.report.assignedTo == profile.name ||
+            widget.report.assignedWorkerName == profile.name);
 
-  void _showPhotoOptions({required bool isBefore}) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        final colors = context.palette;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(Icons.photo_library_outlined, color: colors.primary),
-                  title: const Text('Pick from Gallery'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickImage(isBefore: isBefore);
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Icons.camera_alt_outlined, color: colors.primary),
-                  title: const Text('Take from Camera'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickCamera(isBefore: isBefore);
-                  },
-                ),
-                if ((isBefore ? _beforePhoto : _afterPhoto) != null)
-                  ListTile(
-                    leading: Icon(Icons.delete_outline, color: colors.error),
-                    title: const Text('Remove Photo'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _removePhoto(isBefore);
-                    },
-                  ),
-              ],
+    final canEvidence =
+        currentStatus == 'Accepted' || currentStatus == 'In progress' || currentStatus == 'Assigned';
+
+    String? errorMessage;
+
+    if (!canEvidence) {
+      errorMessage =
+          'Evidence cannot be submitted from the current status: $currentStatus';
+    } else if (!canSubmit) {
+      errorMessage =
+          'You are not authorized to submit evidence for this report.';
+    }
+
+    final List<Widget> evidenceChildren = [];
+
+    if (canEvidence && canSubmit && errorMessage == null) {
+      evidenceChildren.add(
+        const Text(
+          'Completion Note',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: Colors.amber,
+          ),
+        ),
+      );
+
+      evidenceChildren.add(const SizedBox(height: 8));
+
+      evidenceChildren.add(
+        TextField(
+          controller: _noteController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Enter completion note',
+            border: OutlineInputBorder(),
+            labelText: 'Completion Note',
+          ),
+        ),
+      );
+
+      evidenceChildren.add(const SizedBox(height: 12));
+
+      evidenceChildren.add(
+        const Text(
+          'Completion Evidence (Stored locally on device)',
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      );
+
+      evidenceChildren.add(const SizedBox(height: 8));
+
+      evidenceChildren.add(
+        _buildPhotoOptionUi(
+          context,
+          'Add Before Photo',
+          Icons.photo_outlined,
+          _beforePhoto != null,
+          () => _pickPhoto(true),
+        ),
+      );
+
+      evidenceChildren.add(const SizedBox(height: 8));
+
+      evidenceChildren.add(
+        _buildPhotoOptionUi(
+          context,
+          'Add After Photo',
+          Icons.image_outlined,
+          _afterPhoto != null,
+          () => _pickPhoto(false),
+        ),
+      );
+
+      evidenceChildren.add(const SizedBox(height: 20));
+
+      evidenceChildren.add(
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton.icon(
+            onPressed: _submitting ? null : () => _submitEvidence(context),
+            icon: _submitting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Icon(Icons.save),
+            label: _submitting
+                ? const Text('Submitting...')
+                : const Text('Submit Evidence for Verification'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.palette.primary,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    }
 
-  Widget _photoPreview(String label, Uint8List? bytes, bool isBefore) {
-    final colors = context.palette;
-    if (bytes == null) {
-      return Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => _showPhotoOptions(isBefore: isBefore),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Submit Completion Evidence'),
+        actions: const [ThemeToggleButton()],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.add_a_photo_outlined,
-                  size: 40,
-                  color: colors.primary,
-                ),
-                const SizedBox(height: 10),
                 Text(
-                  'Add $label photo',
+                  'Report: ${widget.report.id}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.report.description,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Current Status: ${widget.report.status}',
                   style: TextStyle(
+                    color: currentStatus == 'Submitted for verification'
+                        ? Colors.orange
+                        : Colors.grey,
                     fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Text(
-                  'Gallery or Camera',
-                  style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                  'Assigned to: ${widget.report.assignedWorkerName ?? 'Unassigned'}',
+                  style: const TextStyle(
+                    color: Color(0xFF9E9D24),
+                  ),
                 ),
+                const Divider(height: 32),
+
+                if (errorMessage != null)
+                  Text(
+                    errorMessage,
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+
+                if (canEvidence && canSubmit && errorMessage == null)
+                  ...evidenceChildren,
               ],
             ),
           ),
         ),
-      );
-    }
-    return Card(
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.memory(bytes, fit: BoxFit.cover, width: double.infinity, height: 200),
-          ),
-          Positioned(
-            top: 8,
-            right: 8,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.edit, color: Colors.white, size: 20),
-                    onPressed: () => _showPhotoOptions(isBefore: isBefore),
-                    tooltip: 'Change $label photo',
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.white, size: 20),
-                    onPressed: () => _removePhoto(isBefore),
-                    tooltip: 'Remove $label photo',
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 8,
-            left: 8,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
 
-  Future<void> _submit() async {
-    final note = _noteController.text.trim();
-    if (note.length < 8) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please add a completion note of at least 8 characters.'),
+  Widget _buildPhotoOptionUi(
+    BuildContext context,
+    String label,
+    IconData icon,
+    bool hasPhoto,
+    VoidCallback onTap,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: hasPhoto ? Colors.green : Colors.grey,
+          width: 1,
         ),
-      );
-      return;
-    }
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  color: hasPhoto ? Colors.green : Colors.grey,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    hasPhoto ? '$label (Photo added)' : label,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: hasPhoto ? Colors.green : Colors.grey,
+                    ),
+                  ),
+                ),
+                if (hasPhoto)
+                  const Icon(
+                    Icons.check_circle,
+                    color: Colors.green,
+                  )
+                else
+                  const Icon(
+                    Icons.add_a_photo_outlined,
+                    color: Colors.grey,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
+  void _submitEvidence(BuildContext context) async {
     setState(() => _submitting = true);
 
-    DemoCivicStore.instance.submitCompletionEvidence(
-      widget.report,
-      note,
-      beforePhoto: _beforePhoto,
-      afterPhoto: _afterPhoto,
-      actor: UserProfileStore.instance.profile.name,
+    final profile = UserProfileStore.instance.profile;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final note = _noteController.text.trim();
+
+    final res = await FirestoreService.instance.updateReportStatus(
+      reportId: widget.report.id,
+      newStatus: 'Submitted for verification',
+      changedByUid: currentUid,
+      changedByName: profile.name,
+      note: note.isNotEmpty ? note : 'Completion evidence submitted by worker',
     );
 
     if (!mounted) return;
+
     setState(() => _submitting = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Completion evidence saved.')),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Work Evidence'),
-        actions: const [ThemeToggleButton()],
-      ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final store = DemoCivicStore.instance;
-          final current = store.reports.firstWhere(
-            (r) => r.id == widget.report.id,
-            orElse: () => widget.report,
-          );
-
-          final profile = UserProfileStore.instance.profile;
-          final isAssigned = current.assignedTo == profile.name ||
-              current.assignedWorkerName == profile.name;
-
-          if (!isAssigned) {
-            return _NotAssignedScreen(report: current);
-          }
-
-          return ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Task',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1,
-                          color: colors.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        current.description,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: colors.textPrimary,
-                            ),
-                      ),
-                      const SizedBox(height: 12),
-                      _DetailRow(
-                        icon: Icons.departure_board_outlined,
-                        label: 'Status',
-                        value: current.status,
-                      ),
-                      _DetailRow(
-                        icon: Icons.person_outline,
-                        label: 'Assigned To',
-                        value: current.assignedWorkerName ?? current.assignedTo ?? 'Unassigned',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Before-work photo',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              _photoPreview('Before', _beforePhoto, true),
-              const SizedBox(height: 16),
-              Text(
-                'After-work photo',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              _photoPreview('After', _afterPhoto, false),
-              const SizedBox(height: 18),
-              Text(
-                'Completion description *',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _noteController,
-                minLines: 4,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  labelText: 'Describe the work performed',
-                  hintText: 'What was fixed, replaced, or cleaned?',
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Completion date: ${_formatDate(DateTime.now())}',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: colors.textMuted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Save Completion Evidence'),
-                ),
-              ),
-              const SizedBox(height: 10),
-              _InfoBox(
-                title: 'Next step',
-                icon: Icons.arrow_forward_outlined,
-                color: colors.info,
-                children: const [
-                  'After saving evidence, go to “Submit for Admin Verification”',
-                  'to send your completed work to the admin for review.',
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  String _formatDate(DateTime dt) =>
-      '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-}
-
-class _DetailRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _DetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: colors.primary, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+    if (res != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Completion evidence recorded and submitted for verification.',
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoBox extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final Color color;
-  final List<String> children;
-
-  const _InfoBox({
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.children,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ...children.map(
-              (c) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  '• $c',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: colors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-            ),
-          ],
         ),
-      ),
-    );
-  }
-}
-
-class _NotAssignedScreen extends StatelessWidget {
-  final LocalIssueReport report;
-
-  const _NotAssignedScreen({required this.report});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.person_off_outlined, size: 56, color: colors.error),
-            const SizedBox(height: 16),
-            Text(
-              'Not assigned to you',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'You can only add evidence for tasks assigned to your account.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colors.textSecondary),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Back'),
-              ),
-            ),
-          ],
+      );
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not submit evidence. Please try again.'),
         ),
-      ),
-    );
+      );
+    }
   }
 }

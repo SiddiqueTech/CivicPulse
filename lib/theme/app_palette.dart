@@ -49,6 +49,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.snackbarBackground,
     required this.snackbarText,
     required this.shadow,
+    required this.onSurface,
   });
 
   final Brightness brightness;
@@ -133,10 +134,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color snackbarText;
 
   final Color shadow;
+  final Color onSurface;
 
   /// Light theme: calm civic teal on clean paper-like surfaces.
   static const AppPalette light = AppPalette(
     brightness: Brightness.light,
+    onSurface: Color(0xFF122A2E),
     background: Color(0xFFF5F7F8),
     surface: Color(0xFFFFFFFF),
     surfaceAlt: Color(0xFFEDF3F3),
@@ -181,6 +184,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Dark theme: layered slate-teal surfaces with a bright, legible accent.
   static const AppPalette dark = AppPalette(
     brightness: Brightness.dark,
+    onSurface: Color(0xFFF1F6F8),
     background: Color(0xFF0E1418),
     surface: Color(0xFF161E24),
     surfaceAlt: Color(0xFF1D2830),
@@ -264,6 +268,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? snackbarBackground,
     Color? snackbarText,
     Color? shadow,
+    Color? onSurface,
   }) => AppPalette(
     brightness: brightness ?? this.brightness,
     background: background ?? this.background,
@@ -305,6 +310,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     snackbarBackground: snackbarBackground ?? this.snackbarBackground,
     snackbarText: snackbarText ?? this.snackbarText,
     shadow: shadow ?? this.shadow,
+    onSurface: onSurface ?? this.onSurface,
   );
 
   @override
@@ -352,6 +358,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       snackbarBackground: mix(snackbarBackground, other.snackbarBackground),
       snackbarText: mix(snackbarText, other.snackbarText),
       shadow: mix(shadow, other.shadow),
+      onSurface: mix(onSurface, other.onSurface),
     );
   }
 }

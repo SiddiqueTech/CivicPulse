@@ -2,6 +2,8 @@
 ///
 /// Each screen lives in its own file under `screens/admin/`. This file
 /// re-exports them so existing imports continue to work.
+library;
+
 export 'admin_dashboard_screen.dart';
 export 'all_reported_incidents_screen.dart';
 export 'incident_details_screen.dart';

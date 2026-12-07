@@ -1,10 +1,10 @@
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/local_issue_report.dart';
 import '../../services/demo_civic_store.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
-import '../../widgets/theme_toggle_button.dart';
 import 'incident_details_screen.dart';
 
 /// Admin view of all citizen-submitted incidents.
@@ -33,6 +33,59 @@ class _AllReportedIncidentsScreenState
     super.dispose();
   }
 
+  DateTime _safeDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
+  }
+
+  String? _safeString(dynamic value) {
+    if (value == null) return null;
+    final s = value.toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  Map<String, dynamic> _safeMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return <String, dynamic>{};
+  }
+
+  LocalIssueReport _reportFromDoc(QueryDocumentSnapshot doc) {
+    final data = _safeMap(doc.data());
+    final location = _safeMap(data['location']);
+    final assignedWorkerId = _safeString(data['assignedWorkerId']) ??
+        _safeString(data['assignedTo']);
+
+    return LocalIssueReport(
+      id: _safeString(data['reportId']) ?? doc.id,
+      category: _safeString(data['category']) ?? 'Uncategorized',
+      description: _safeString(data['description']) ?? '',
+      address: _safeString(location['address'] ?? data['address']) ??
+          'Address not available',
+      createdAt: _safeDate(data['createdAt']),
+      status: _safeString(data['status']) ?? 'Reported',
+      assignedTo: assignedWorkerId,
+      assignedWorkerName: _safeString(data['assignedWorkerName']) ??
+          (assignedWorkerId != null ? 'Worker' : null),
+      department: _safeString(data['departmentId'] ?? data['department']),
+      priority: _safeString(data['priority']),
+      completionNote: _safeString(data['completionNote']),
+      completedAt: data['completedAt'] != null
+          ? _safeDate(data['completedAt'])
+          : null,
+      verifiedBy: _safeString(data['verifiedBy']),
+      verifiedAt: data['verifiedAt'] != null
+          ? _safeDate(data['verifiedAt'])
+          : null,
+      rejectionReason: _safeString(data['rejectionReason']),
+      citizenName: _safeString(data['citizenName']),
+      citizenEmail: _safeString(data['citizenEmail']),
+      citizenId: _safeString(data['citizenId']),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -40,68 +93,76 @@ class _AllReportedIncidentsScreenState
         title: const Text('All Reported Incidents'),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            _FilterBar(
-              query: _query,
-              status: _status,
-              category: _category,
-              priority: _priority,
-              sort: _sort,
-              onStatusChanged: (v) => setState(() => _status = v),
-              onCategoryChanged: (v) => setState(() => _category = v),
-              onPriorityChanged: (v) => setState(() => _priority = v),
-              onSortChanged: (v) => setState(() => _sort = v),
-              onQueryChanged: (_) => setState(() {}),
-              categories: DemoCivicStore.instance.categories,
-            ),
-            Expanded(
-              child: AnimatedBuilder(
-                animation: DemoCivicStore.instance,
-                builder: (context, _) {
-                  final q = _query.text.toLowerCase();
+        child: StreamBuilder<QuerySnapshot>(
+          stream: FirestoreService.instance.getAllReports(),
+          builder: (context, snapshot) {
+            List<LocalIssueReport> allReports = [];
 
-                  var reports = DemoCivicStore.instance.reports
-                      .where((r) =>
-                  '${r.category} ${r.description} ${r.address} ${r.id}'
-                      .toLowerCase()
-                      .contains(q) &&
-                      (_status == 'All' || r.status == _status) &&
-                      (_category == 'All' || r.category == _category) &&
-                      (_priority == 'All' ||
-                          r.priority == null ||
-                          r.priority == _priority))
-                      .toList();
+            if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
+              allReports = snapshot.data!.docs.map(_reportFromDoc).toList();
+            } else {
+              allReports = List.from(DemoCivicStore.instance.reports);
+            }
 
-                  reports.sort((a, b) {
-                    switch (_sort) {
-                      case 'Newest first':
-                        return b.createdAt.compareTo(a.createdAt);
-                      case 'Oldest first':
-                        return a.createdAt.compareTo(b.createdAt);
-                      case 'Status A-Z':
-                        return a.status.compareTo(b.status);
-                      default:
-                        return b.createdAt.compareTo(a.createdAt);
-                    }
-                  });
+            final categoriesList = DemoCivicStore.instance.categories;
 
-                  if (reports.isEmpty) {
-                    return const _EmptyState();
-                  }
+            final q = _query.text.toLowerCase();
 
-                  return ListView.separated(
-                    padding: const EdgeInsets.all(14),
-                    itemCount: reports.length,
-                    separatorBuilder: (_, __) =>
-                    const SizedBox(height: 8),
-                    itemBuilder: (context, index) =>
-                        _IncidentTile(report: reports[index]),
-                  );
-                },
-              ),
-            ),
-          ],
+            var reports = allReports.where((r) {
+              final searchMatch = '${r.category} ${r.description} ${r.address} ${r.id}'
+                  .toLowerCase()
+                  .contains(q);
+              final statusMatch = _status == 'All' || r.status == _status;
+              final categoryMatch = _category == 'All' || r.category == _category;
+              final priorityMatch = _priority == 'All' ||
+                  r.priority == null ||
+                  r.priority == _priority;
+
+              return searchMatch && statusMatch && categoryMatch && priorityMatch;
+            }).toList();
+
+            reports.sort((a, b) {
+              switch (_sort) {
+                case 'Newest first':
+                  return b.createdAt.compareTo(a.createdAt);
+                case 'Oldest first':
+                  return a.createdAt.compareTo(b.createdAt);
+                case 'Status A-Z':
+                  return a.status.compareTo(b.status);
+                default:
+                  return b.createdAt.compareTo(a.createdAt);
+              }
+            });
+
+            return Column(
+              children: [
+                _FilterBar(
+                  query: _query,
+                  status: _status,
+                  category: _category,
+                  priority: _priority,
+                  sort: _sort,
+                  onStatusChanged: (v) => setState(() => _status = v),
+                  onCategoryChanged: (v) => setState(() => _category = v),
+                  onPriorityChanged: (v) => setState(() => _priority = v),
+                  onSortChanged: (v) => setState(() => _sort = v),
+                  onQueryChanged: (_) => setState(() {}),
+                  categories: categoriesList,
+                ),
+                Expanded(
+                  child: reports.isEmpty
+                      ? const _EmptyState()
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(14),
+                          itemCount: reports.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) =>
+                              _IncidentTile(report: reports[index]),
+                        ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -244,7 +305,7 @@ class _ChoiceChipFilter extends StatelessWidget {
     final colors = context.palette;
 
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,
@@ -262,13 +323,13 @@ class _ChoiceChipFilter extends StatelessWidget {
       items: items
           .map(
             (s) => DropdownMenuItem(
-          value: s,
-          child: Text(
-            s,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      )
+              value: s,
+              child: Text(
+                s,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          )
           .toList(),
       onChanged: (v) => onChanged(v ?? value),
     );
@@ -283,7 +344,7 @@ class _IncidentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
-    final statusColor = _statusColor(report.status);
+    final statusColor = _statusColor(context, report.status);
 
     return Card(
       child: InkWell(
@@ -291,8 +352,7 @@ class _IncidentTile extends StatelessWidget {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) =>
-                AdminIncidentDetailsScreen(report: report),
+            builder: (_) => AdminIncidentDetailsScreen(report: report),
           ),
         ),
         child: Padding(
@@ -312,7 +372,6 @@ class _IncidentTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,9 +407,7 @@ class _IncidentTile extends StatelessWidget {
                   ],
                 ),
               ),
-
               const SizedBox(width: 8),
-
               ConstrainedBox(
                 constraints: const BoxConstraints(
                   maxWidth: 105,
@@ -399,7 +456,7 @@ class _IncidentTile extends StatelessWidget {
     );
   }
 
-  Color _statusColor(String status) {
+  Color _statusColor(BuildContext context, String status) {
     switch (status) {
       case 'Reported':
         return Colors.amber;
@@ -408,15 +465,15 @@ class _IncidentTile extends StatelessWidget {
       case 'Assigned':
       case 'Accepted':
       case 'In progress':
-        return Colors.blue;
+        return context.palette.info;
       case 'Submitted for verification':
         return Colors.orange;
       case 'Resolved':
-        return Colors.green;
+        return context.palette.success;
       case 'Rejected':
-        return Colors.red;
+        return context.palette.error;
       default:
-        return Colors.grey;
+        return context.palette.textMuted;
     }
   }
 }
@@ -426,35 +483,35 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.search_off,
-            size: 56,
-            color: context.palette.primary,
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.search_off,
+                size: 56,
+                color: context.palette.primary,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No matching incidents',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Try adjusting your search or filters.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: context.palette.textSecondary,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            'No matching incidents',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: context.palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Try adjusting your search or filters.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: context.palette.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 }

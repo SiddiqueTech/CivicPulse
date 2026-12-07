@@ -18,6 +18,22 @@ class UserProfile {
   /// Department selected by the worker at signup (Water, Electricity, etc.).
   String? department;
 
+  /// Firebase Authentication UID of this profile.
+  String? uid;
+
+  /// Whether a real Firestore profile document backs this profile.
+  ///
+  /// `false` means no `users/{uid}` document was found (or nothing has been
+  /// loaded yet). Callers must NOT route such users to any dashboard.
+  bool hasProfile;
+
+  /// Whether the user's email address has been verified (mirrors Firebase Auth
+  /// and the Firestore `emailVerified` field).
+  bool emailVerified;
+
+  /// Account status (e.g. Active / Pending / Approved / Rejected / Inactive).
+  String status;
+
   UserProfile({
     this.name = 'CivicPulse Citizen',
     this.email = 'citizen@civicpulse.app',
@@ -27,6 +43,10 @@ class UserProfile {
     this.workerApproved = false,
     this.adminAuthorized = false,
     this.department,
+    this.uid,
+    this.hasProfile = false,
+    this.emailVerified = false,
+    this.status = 'Active',
   });
 
   bool get isCitizen => role == 'Citizen';
@@ -34,6 +54,9 @@ class UserProfile {
   bool get isAdmin => role == 'Admin' && adminAuthorized;
   bool get canAccessWorkerScreens => isWorker && workerApproved;
   bool get canAccessAdminScreens => isAdmin;
+
+  /// Whether this profile carries enough information to route a user.
+  bool get hasRole => hasProfile && role.trim().isNotEmpty;
 }
 
 class UserProfileStore extends ChangeNotifier {
@@ -42,12 +65,9 @@ class UserProfileStore extends ChangeNotifier {
 
   final UserProfile profile = UserProfile();
 
-  /// Emails pre-authorized as administrators for the demo.
-  /// In a real app this would come from a backend identity service.
-  static const List<String> adminEmails = <String>[
-    'admin@civicpulse.app',
-    'admin@civicpulse.demo',
-  ];
+  // Administrator status is NOT derived from email address. An account is
+  // administrative only when its trusted Firestore profile has role == 'Admin'
+  // AND adminAuthorized == true, provisioned outside ordinary signup.
 
   void updateProfile({
     String? name,
@@ -59,6 +79,10 @@ class UserProfileStore extends ChangeNotifier {
     bool? workerApproved,
     bool? adminAuthorized,
     String? department,
+    String? uid,
+    bool? hasProfile,
+    bool? emailVerified,
+    String? status,
   }) {
     if (name != null) profile.name = name;
     if (email != null) profile.email = email;
@@ -68,10 +92,17 @@ class UserProfileStore extends ChangeNotifier {
     } else if (imageBytes != null) {
       profile.imageBytes = imageBytes;
     }
-    if (role != null) profile.role = role;
+    if (role != null) {
+      profile.role = role;
+      profile.hasProfile = true;
+    }
     if (workerApproved != null) profile.workerApproved = workerApproved;
     if (adminAuthorized != null) profile.adminAuthorized = adminAuthorized;
     if (department != null) profile.department = department;
+    if (uid != null) profile.uid = uid;
+    if (hasProfile != null) profile.hasProfile = hasProfile;
+    if (emailVerified != null) profile.emailVerified = emailVerified;
+    if (status != null) profile.status = status;
     notifyListeners();
   }
 
@@ -85,6 +116,24 @@ class UserProfileStore extends ChangeNotifier {
   /// Authorizes or de-authorizes admin access (called by an existing Admin).
   void authorizeAdmin({required bool authorized}) {
     profile.adminAuthorized = authorized;
+    notifyListeners();
+  }
+
+  /// Reset the profile back to the default citizen placeholder (sign-out).
+  void clearProfile() {
+    profile
+      ..name = 'CivicPulse Citizen'
+      ..email = 'citizen@civicpulse.app'
+      ..phone = '+91 XXXXX XXXXX'
+      ..imageBytes = null
+      ..role = 'Citizen'
+      ..workerApproved = false
+      ..adminAuthorized = false
+      ..department = null
+      ..uid = null
+      ..hasProfile = false
+      ..emailVerified = false
+      ..status = 'Active';
     notifyListeners();
   }
 }

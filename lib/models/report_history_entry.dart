@@ -1,4 +1,3 @@
-
 /// A single entry in an incident's audit / history trail.
 ///
 /// Each entry records what changed, when, who did it, and optional details.

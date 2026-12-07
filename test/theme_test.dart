@@ -8,8 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'firebase_test_setup.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(initializeTestFirebase);
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -20,13 +24,13 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const CivicPulseApp());
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(find.byType(ThemeToggleButton), findsOneWidget);
     expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Switch to dark mode'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(ThemeController.mode.value, ThemeMode.dark);
     expect(
@@ -39,7 +43,7 @@ void main() {
     expect(prefs.getString(ThemeController.storageKey), 'dark');
 
     await tester.tap(find.byTooltip('Switch to light mode'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(ThemeController.mode.value, ThemeMode.light);
     expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
@@ -54,7 +58,7 @@ void main() {
     await ThemeController.initialize();
 
     await tester.pumpWidget(const CivicPulseApp());
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(ThemeController.mode.value, ThemeMode.dark);
     expect(find.byTooltip('Switch to light mode'), findsOneWidget);
@@ -127,6 +131,19 @@ void main() {
       );
     }
   });
+}
+
+/// Pumps frames until the widget tree settles, or until [maxFrames] is hit.
+///
+/// [WidgetTester.pumpAndSettle] cannot be used here: some screens render a
+/// continuously animating progress indicator that never settles, which makes
+/// it time out. This bounded equivalent stops as soon as no frame is
+/// scheduled, and always stops at [maxFrames].
+Future<void> pumpFrames(WidgetTester tester, {int maxFrames = 30}) async {
+  for (var i = 0; i < maxFrames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (!tester.binding.hasScheduledFrame) return;
+  }
 }
 
 double _contrast(Color a, Color b) {
