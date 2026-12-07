@@ -3,8 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../auth/signup_screen.dart';
 import 'password_screens.dart';
-/// Import the auth service
 import '../../services/auth_service.dart';
+import '../../services/social_auth_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
@@ -83,6 +83,66 @@ class _LoginScreenState extends State<LoginScreen> {
     } on Exception {
       if (!mounted) return;
       _message('Something went wrong. Please check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    if (_isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final userCred = await SocialAuthService.instance.signInWithGoogle();
+
+      if (!mounted) return;
+
+      if (userCred == null || userCred.user == null) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+
+      await SocialAuthService.instance.handleSocialAuthSuccess(
+        context: context,
+        user: userCred.user!,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _message(SocialAuthService.instance.mapAuthErrorMessage(e));
+    } catch (e) {
+      if (!mounted) return;
+      _message('Google sign-in failed. Please check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _handleFacebookSignIn() async {
+    if (_isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final userCred = await SocialAuthService.instance.signInWithFacebook();
+
+      if (!mounted) return;
+
+      if (userCred == null || userCred.user == null) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+
+      await SocialAuthService.instance.handleSocialAuthSuccess(
+        context: context,
+        user: userCred.user!,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _message(SocialAuthService.instance.mapAuthErrorMessage(e));
+    } catch (e) {
+      if (!mounted) return;
+      _message('Facebook login failed. Please check your connection and try again.');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -258,8 +318,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () =>
-                  _message('Google sign-in will be connected later.'),
+              onPressed: _isSubmitting ? null : _handleGoogleSignIn,
               icon: const Icon(Icons.g_mobiledata, size: 26),
               label: const Text('Google'),
               style: OutlinedButton.styleFrom(
@@ -270,8 +329,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: () =>
-                  _message('Facebook sign-in will be connected later.'),
+              onPressed: _isSubmitting ? null : _handleFacebookSignIn,
               icon: const Icon(Icons.facebook, size: 22),
               label: const Text('Facebook'),
               style: OutlinedButton.styleFrom(

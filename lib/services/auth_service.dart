@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import 'user_profile_store.dart';
 import 'firestore_service.dart';
+import 'social_auth_service.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/verification_waiting_screen.dart';
 import '../screens/auth/worker_pending_approval_screen.dart';
@@ -383,8 +384,11 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
   // Sign out
   // -----------------------------------------------------------------------
 
-  /// Sign out of Firebase, clear local profile, reset session state.
+  /// Sign out of Firebase and social auth providers, clear local profile, reset session state.
   Future<void> logout() async {
+    try {
+      await SocialAuthService.instance.signOut();
+    } catch (_) {}
     try {
       await _auth.signOut();
     } catch (_) {

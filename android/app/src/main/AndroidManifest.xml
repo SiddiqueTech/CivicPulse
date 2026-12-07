@@ -42,4 +42,14 @@
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>
+
+    <!-- Facebook SDK Configuration for flutter_facebook_auth -->
+    <meta-data
+        android:name="com.facebook.app_id"
+        android:value="@string/facebook_app_id" />
+    <intent-filter>
+        <action android:name="com.facebook.platform.intent.action.AUTH_ACTIVITY"/>
+        <data android:scheme="auth://civicpulse-6b316" />
+        <category android:name="android.intent.category.DEFAULT" />
+    </intent-filter>
 </manifest>
