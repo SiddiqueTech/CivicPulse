@@ -1,1 +1,37 @@
-{"firestore":{"rules":"firestore.rules"},"flutter":{"platforms":{"android":{"default":{"projectId":"civicpulse-6b316","appId":"1:386886142947:android:2a73ea1695ca9d4cabaed6","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"civicpulse-6b316","configurations":{"android":"1:386886142947:android:2a73ea1695ca9d4cabaed6"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.test.js"
+      ]
+    }
+  ],
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "civicpulse-6b316",
+          "appId": "1:386886142947:android:2a73ea1695ca9d4cabaed6",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "civicpulse-6b316",
+          "configurations": {
+            "android": "1:386886142947:android:2a73ea1695ca9d4cabaed6"
+          }
+        }
+      }
+    }
+  }
+}

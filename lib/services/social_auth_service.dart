@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
@@ -41,7 +42,7 @@ class SocialAuthService {
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
 
-      if (googleAuth.accessToken == null || googleAuth.idToken == null) {
+      if (googleAuth.idToken == null && googleAuth.accessToken == null) {
         throw Exception('Google authentication tokens could not be retrieved.');
       }
 
@@ -53,6 +54,16 @@ class SocialAuthService {
       return await _auth.signInWithCredential(credential);
     } on FirebaseAuthException {
       rethrow;
+    } on PlatformException catch (e) {
+      if (e.code == 'sign_in_canceled' || e.code == 'canceled') {
+        return null;
+      }
+      if (e.code == 'network_error') {
+        throw Exception('Network error during Google Sign-In. Please check your internet connection.');
+      }
+      throw Exception(
+        'Google Sign-In failed (${e.code}). ${e.message ?? 'Please try again.'}',
+      );
     } catch (e) {
       throw Exception('Google Sign-In failed: ${e.toString()}');
     } finally {
@@ -121,9 +132,8 @@ class SocialAuthService {
       if (!context.mounted) return;
 
       if (profileMap != null) {
-        // Existing social user: reload user & navigate via role-based router
-        await AuthService.instance.reloadCurrentUser();
-        if (!context.mounted) return;
+        // Existing social user: navigate via shared role-based router
+        // without creating a duplicate or overwriting their profile.
         await AuthService.instance.navigateAfterAuth(context);
       } else {
         // First-time social user: navigate to Complete Profile screen
@@ -139,15 +149,19 @@ class SocialAuthService {
       if (!context.mounted) return;
       final message = mapAuthErrorMessage(e);
       _showErrorMessage(context, message);
-    } catch (e) {
+    } on FirebaseException catch (e) {
       if (!context.mounted) return;
-      // Fallback if read error occurs - treat as first-time user
-      Navigator.pushAndRemoveUntil(
+      // Do NOT treat a Firestore read error as a new user; doing so could
+      // overwrite an existing user's role or approval status.
+      _showErrorMessage(
         context,
-        MaterialPageRoute(
-          builder: (_) => CompleteSocialProfileScreen(user: user),
-        ),
-        (route) => false,
+        'Could not load your account profile (${e.code}). Please check your connection and try again.',
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      _showErrorMessage(
+        context,
+        'Could not verify your account profile. Please check your connection and try again.',
       );
     }
   }

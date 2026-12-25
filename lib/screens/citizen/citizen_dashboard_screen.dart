@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../models/city_stats.dart';
 import '../../models/local_issue_report.dart';
 import '../../services/user_profile_store.dart';
 import '../../services/auth_service.dart';
@@ -19,16 +20,14 @@ class CitizenDashboardScreen extends StatefulWidget {
   const CitizenDashboardScreen({super.key});
 
   @override
-  State<CitizenDashboardScreen> createState() =>
-      _CitizenDashboardScreenState();
+  State<CitizenDashboardScreen> createState() => _CitizenDashboardScreenState();
 }
 
 class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     with SingleTickerProviderStateMixin {
   int selectedTab = 0;
 
-  final GlobalKey<ScaffoldState> _scaffoldKey =
-  GlobalKey<ScaffoldState>();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   late AnimationController _drawerController;
 
@@ -36,7 +35,17 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
   StreamSubscription<QuerySnapshot>? _reportsSubscription;
 
-  List<LocalIssueReport> _reports = [];
+  StreamSubscription<DocumentSnapshot>? _cityStatsSubscription;
+
+  final List<LocalIssueReport> _reports = [];
+
+  CityStats _cityStats = CityStats.empty();
+
+  bool _isCityStatsLoading = true;
+
+  bool _cityStatsExists = false;
+
+  String? _cityStatsError;
 
   bool _hasStreamError = false;
 
@@ -58,7 +67,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     if (user == null) {
       debugPrint(
         'Citizen dashboard: no authenticated user; '
-            'report listener not started.',
+        'report listener not started.',
       );
       return;
     }
@@ -67,64 +76,116 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
         .getReportsByCitizen(user.uid)
         .listen(
           (snapshot) {
-        if (!mounted) return;
+            if (!mounted) return;
 
-        final reports = <LocalIssueReport>[];
+            final reports = <LocalIssueReport>[];
 
-        // Parse each document independently.
-        // One malformed document must not prevent other
-        // valid citizen reports from appearing.
-        for (final doc in snapshot.docs) {
-          try {
-            reports.add(
-              LocalIssueReport.fromFirestore(
-                doc,
-                citizenId: user.uid,
-              ),
-            );
-          } catch (error, stackTrace) {
-            debugPrint(
-              'Skipping malformed report document '
+            // Parse each document independently.
+            // One malformed document must not prevent other
+            // valid citizen reports from appearing.
+            for (final doc in snapshot.docs) {
+              try {
+                reports.add(
+                  LocalIssueReport.fromFirestore(doc, citizenId: user.uid),
+                );
+              } catch (error, stackTrace) {
+                debugPrint(
+                  'Skipping malformed report document '
                   '${doc.id}: $error',
-            );
+                );
+
+                debugPrint('$stackTrace');
+              }
+            }
+
+            reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+            if (!mounted) return;
+
+            setState(() {
+              _hasStreamError = false;
+
+              _reports
+                ..clear()
+                ..addAll(reports);
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('Citizen reports Firestore stream error: $error');
 
             debugPrint('$stackTrace');
-          }
-        }
 
-        reports.sort(
-              (a, b) => b.createdAt.compareTo(a.createdAt),
+            if (!mounted) return;
+
+            setState(() {
+              _hasStreamError = true;
+            });
+          },
         );
 
-        if (!mounted) return;
+    _cityStatsSubscription = FirestoreService.instance
+        .getCityStatsStream()
+        .listen(
+          (docSnapshot) {
+            if (!mounted) return;
 
-        setState(() {
-          _hasStreamError = false;
+            if (!docSnapshot.exists) {
+              setState(() {
+                _cityStats = CityStats.empty();
+                _cityStatsExists = false;
+                _isCityStatsLoading = false;
+                _cityStatsError = null;
+              });
+              return;
+            }
 
-          _reports
-            ..clear()
-            ..addAll(reports);
-        });
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        debugPrint(
-          'Citizen reports Firestore stream error: $error',
+            final raw = docSnapshot.data();
+            final data = raw is Map<String, dynamic>
+                ? raw
+                : raw is Map
+                ? Map<String, dynamic>.from(raw)
+                : <String, dynamic>{};
+            final stats = CityStats.fromMap(data);
+            final hasTimestamp = data['updatedAt'] != null;
+
+            if (!hasTimestamp || !stats.hasValidOverviewTotal) {
+              setState(() {
+                _cityStats = CityStats.empty();
+                _cityStatsExists = false;
+                _isCityStatsLoading = false;
+                _cityStatsError =
+                    'City-wide statistics are unavailable or out of date.';
+              });
+              return;
+            }
+
+            setState(() {
+              _cityStats = stats;
+              _cityStatsExists = true;
+              _isCityStatsLoading = false;
+              _cityStatsError = null;
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('City overview stats stream error: $error');
+
+            debugPrint('$stackTrace');
+
+            if (!mounted) return;
+
+            setState(() {
+              _isCityStatsLoading = false;
+              _cityStatsError =
+                  'Unable to load city-wide statistics. Please try again later.';
+            });
+          },
         );
-
-        debugPrint('$stackTrace');
-
-        if (!mounted) return;
-
-        setState(() {
-          _hasStreamError = true;
-        });
-      },
-    );
   }
 
   @override
   void dispose() {
     _reportsSubscription?.cancel();
+    _cityStatsSubscription?.cancel();
     _drawerController.dispose();
 
     super.dispose();
@@ -153,9 +214,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confirm Logout'),
-        content: const Text(
-          'Are you sure you want to logout?',
-        ),
+        content: const Text('Are you sure you want to logout?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -176,10 +235,8 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (_) => const LoginScreen(),
-        ),
-            (route) => false,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
       );
     }
   }
@@ -210,9 +267,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                 onPressed: () {
                   _open(const NotificationsScreen());
                 },
-                icon: const Icon(
-                  Icons.notifications_none,
-                ),
+                icon: const Icon(Icons.notifications_none),
               ),
             ],
           ),
@@ -244,8 +299,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
           AnimatedBuilder(
             animation: _drawerController,
             builder: (context, child) {
-              final offset =
-                  (1 - _drawerController.value) * -280;
+              final offset = (1 - _drawerController.value) * -280;
 
               return Positioned(
                 left: offset,
@@ -267,9 +321,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: 0.18,
-                          ),
+                          color: Colors.black.withValues(alpha: 0.18),
                           blurRadius: 16,
                           offset: const Offset(3, 0),
                         ),
@@ -280,24 +332,19 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           return Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               AnimatedBuilder(
-                                animation:
-                                UserProfileStore.instance,
+                                animation: UserProfileStore.instance,
                                 builder: (context, _) {
                                   final profile =
-                                      UserProfileStore
-                                          .instance.profile;
+                                      UserProfileStore.instance.profile;
 
-                                  final email =
-                                  profile.email.isEmpty
+                                  final email = profile.email.isEmpty
                                       ? 'Add Email'
                                       : profile.email;
 
-                                  final phone =
-                                  profile.phone.isEmpty
+                                  final phone = profile.phone.isEmpty
                                       ? 'Add Phone Number'
                                       : profile.phone;
 
@@ -312,8 +359,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
                                     child: Container(
                                       width: double.infinity,
-                                      padding:
-                                      const EdgeInsets.all(18),
+                                      padding: const EdgeInsets.all(18),
 
                                       decoration: BoxDecoration(
                                         gradient: LinearGradient(
@@ -324,29 +370,26 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                           begin: Alignment.topLeft,
                                           end: Alignment.bottomRight,
                                         ),
-                                        borderRadius:
-                                        const BorderRadius.only(
-                                          topRight:
-                                          Radius.circular(18),
+                                        borderRadius: const BorderRadius.only(
+                                          topRight: Radius.circular(18),
                                         ),
                                       ),
 
                                       child: Column(
                                         crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                            CrossAxisAlignment.start,
                                         children: [
                                           CircleAvatar(
                                             radius: 32,
-                                            backgroundColor:
-                                            scheme.primary,
+                                            backgroundColor: scheme.primary,
                                             backgroundImage:
-                                            profile.imageBytes != null
+                                                profile.imageBytes != null
                                                 ? MemoryImage(
-                                              profile.imageBytes!,
-                                            )
+                                                    profile.imageBytes!,
+                                                  )
                                                 : const AssetImage(
-                                              'assets/profile.jpg',
-                                            ),
+                                                    'assets/profile.jpg',
+                                                  ),
                                             child: null,
                                           ),
 
@@ -355,12 +398,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                           Text(
                                             profile.name,
                                             maxLines: 1,
-                                            overflow:
-                                            TextOverflow.ellipsis,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 16,
-                                              fontWeight:
-                                              FontWeight.w800,
+                                              fontWeight: FontWeight.w800,
                                               color: scheme.onSurface,
                                             ),
                                           ),
@@ -370,12 +411,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                           Text(
                                             email,
                                             maxLines: 1,
-                                            overflow:
-                                            TextOverflow.ellipsis,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 12.5,
-                                              color: scheme
-                                                  .onSurfaceVariant,
+                                              color: scheme.onSurfaceVariant,
                                             ),
                                           ),
 
@@ -384,12 +423,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                           Text(
                                             phone,
                                             maxLines: 1,
-                                            overflow:
-                                            TextOverflow.ellipsis,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 12.5,
-                                              color: scheme
-                                                  .onSurfaceVariant,
+                                              color: scheme.onSurfaceVariant,
                                             ),
                                           ),
                                         ],
@@ -425,9 +462,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                       onTap: () {
                                         _toggleDrawer();
 
-                                        _open(
-                                          const CategoryScreen(),
-                                        );
+                                        _open(const CategoryScreen());
                                       },
                                     ),
 
@@ -476,8 +511,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                               const Divider(height: 1),
 
                               Padding(
-                                padding:
-                                const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.only(bottom: 8),
                                 child: Column(
                                   children: [
                                     _DrawerTile(
@@ -487,9 +521,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                       onTap: () {
                                         _toggleDrawer();
 
-                                        _open(
-                                          const SettingsScreen(),
-                                        );
+                                        _open(const SettingsScreen());
                                       },
                                     ),
 
@@ -500,9 +532,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                                       onTap: () {
                                         _toggleDrawer();
 
-                                        _open(
-                                          const HelpScreen(),
-                                        );
+                                        _open(const HelpScreen());
                                       },
                                     ),
 
@@ -532,14 +562,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
         onPressed: () {
           _open(const CategoryScreen());
         },
-        icon: const Icon(
-          Icons.add_a_photo_outlined,
-        ),
+        icon: const Icon(Icons.add_a_photo_outlined),
         label: const Text(
           'Report Issue',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w800),
         ),
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
@@ -563,10 +589,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             selectedIcon: Icon(Icons.assignment),
             label: 'My Reports',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.search),
-            label: 'Search',
-          ),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
@@ -603,18 +626,13 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             padding: EdgeInsets.all(16.0),
             child: Text(
               'Unable to load reports. Please check your connection and try again.',
-              style: TextStyle(
-                color: Colors.red,
-              ),
+              style: TextStyle(color: Colors.red),
             ),
           ),
           const SizedBox(height: 14),
         ],
 
-        _WelcomeSection(
-          profile: profile,
-          scheme: scheme,
-        ),
+        _WelcomeSection(profile: profile, scheme: scheme),
 
         const SizedBox(height: 14),
 
@@ -628,10 +646,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [
-                  scheme.primary,
-                  scheme.secondary,
-                ],
+                colors: [scheme.primary, scheme.secondary],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -676,10 +691,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                       SizedBox(height: 3),
                       Text(
                         'Report potholes, water leaks, sanitation & more',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white70,
-                        ),
+                        style: TextStyle(fontSize: 12, color: Colors.white70),
                       ),
                     ],
                   ),
@@ -729,10 +741,8 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
               label: 'Pending / Review',
               value: _reports
                   .where(
-                    (r) =>
-                r.status == 'Reported' ||
-                    r.status == 'Verified',
-              )
+                    (r) => r.status == 'Reported' || r.status == 'Verified',
+                  )
                   .length
                   .toString(),
             ),
@@ -742,10 +752,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
               color: Colors.orange,
               label: 'Awaiting Admin Review',
               value: _reports
-                  .where(
-                    (r) =>
-                r.status == 'Submitted for verification',
-              )
+                  .where((r) => r.status == 'Submitted for verification')
                   .length
                   .toString(),
             ),
@@ -753,7 +760,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             _StatCard(
               icon: Icons.remove_circle_outlined,
               color: Colors.red,
-              label: 'Rejected Reports',
+              label: 'Rejected',
               value: _reports
                   .where((r) => r.status == 'Rejected')
                   .length
@@ -775,6 +782,24 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
         const SizedBox(height: 12),
 
+        if (_cityStatsError != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              _cityStatsError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12.5),
+            ),
+          ),
+        ] else if (!_isCityStatsLoading && !_cityStatsExists) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'City-wide statistics are not available yet. They update when an admin reviews the dashboard.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+            ),
+          ),
+        ],
+
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -786,50 +811,47 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             _CityStatCard(
               icon: Icons.assignment_outlined,
               color: scheme.primary,
-              label: 'Total Issues Reported',
-              value: _reports.length.toString(),
-            ),
-
-            _CityStatCard(
-              icon: Icons.check_circle_outline,
-              color: Colors.green,
-              label: 'Total Issues Resolved',
-              value: _reports
-                  .where((r) => r.status == 'Resolved')
-                  .length
-                  .toString(),
+              label: 'Total Reports',
+              value: _cityStatValue(_cityStats.totalReports.toString()),
             ),
 
             _CityStatCard(
               icon: Icons.schedule_outlined,
               color: Colors.orange,
-              label: 'Awaiting Admin Review',
-              value: _reports
-                  .where(
-                    (r) =>
-                r.status == 'Submitted for verification',
-              )
-                  .length
-                  .toString(),
+              label: 'Submitted / Pending',
+              value: _cityStatValue(
+                _cityStats.submittedOrPendingCount.toString(),
+              ),
+            ),
+
+            _CityStatCard(
+              icon: Icons.timelapse_outlined,
+              color: Colors.blue,
+              label: 'In Progress',
+              value: _cityStatValue(
+                _cityStats.activeInProgressCount.toString(),
+              ),
+            ),
+
+            _CityStatCard(
+              icon: Icons.check_circle_outline,
+              color: Colors.green,
+              label: 'Resolved / Solved',
+              value: _cityStatValue(_cityStats.resolvedCount.toString()),
             ),
 
             _CityStatCard(
               icon: Icons.remove_circle_outlined,
               color: Colors.red,
               label: 'Rejected Reports',
-              value: _reports
-                  .where((r) => r.status == 'Rejected')
-                  .length
-                  .toString(),
+              value: _cityStatValue(_cityStats.rejectedCount.toString()),
             ),
 
             _CityStatCard(
               icon: Icons.analytics_outlined,
               color: scheme.primary,
               label: 'Resolution Rate',
-              value: _reports.isNotEmpty
-                  ? '${(_reports.where((r) => r.status == 'Resolved').length / _reports.length * 100).roundToDouble()}%'
-                  : '0%',
+              value: _cityStatValue(_cityStats.formattedResolutionRate),
             ),
           ],
         ),
@@ -869,22 +891,18 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
               .take(3)
               .map(
                 (report) => _ReportListTile(
-              report: report,
-              onTap: () {
-                _open(
-                  ReportTrackingScreen(report: report),
-                );
-              },
-            ),
-          ),
+                  report: report,
+                  onTap: () {
+                    _open(ReportTrackingScreen(report: report));
+                  },
+                ),
+              ),
 
         const SizedBox(height: 24),
 
         Text(
           'More',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
             color: scheme.onSurface,
           ),
@@ -895,9 +913,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
           shadowColor: Colors.black.withValues(alpha: 0.05),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: context.palette.border,
-            ),
+            side: BorderSide(color: context.palette.border),
           ),
           child: Column(
             children: [
@@ -927,21 +943,19 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     );
   }
 
+  String _cityStatValue(String actualValue) {
+    if (_isCityStatsLoading) return '...';
+    if (_cityStatsError != null || !_cityStatsExists) return '-';
+    return actualValue;
+  }
+
   void _open(Widget page) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => page,
-      ),
-    );
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 }
 
 class _WelcomeSection extends StatelessWidget {
-  const _WelcomeSection({
-    required this.profile,
-    required this.scheme,
-  });
+  const _WelcomeSection({required this.profile, required this.scheme});
 
   final UserProfile profile;
   final ColorScheme scheme;
@@ -1011,19 +1025,13 @@ class _EmptyStateCard extends StatelessWidget {
     shadowColor: Colors.black.withValues(alpha: 0.05),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: BorderSide(
-        color: context.palette.border,
-      ),
+      side: BorderSide(color: context.palette.border),
     ),
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          Icon(
-            icon,
-            size: 40,
-            color: color,
-          ),
+          Icon(icon, size: 40, color: color),
 
           const SizedBox(height: 8),
 
@@ -1068,10 +1076,7 @@ class _DrawerTile extends StatelessWidget {
     final tileColor = color ?? scheme.primary;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 2,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(12),
@@ -1079,10 +1084,7 @@ class _DrawerTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: Row(
               children: [
                 Container(
@@ -1092,11 +1094,7 @@ class _DrawerTile extends StatelessWidget {
                     color: tileColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(
-                    icon,
-                    color: tileColor,
-                    size: 20,
-                  ),
+                  child: Icon(icon, color: tileColor, size: 20),
                 ),
 
                 const SizedBox(width: 12),
@@ -1148,20 +1146,14 @@ class _StatCard extends StatelessWidget {
       shadowColor: Colors.black.withValues(alpha: 0.05),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: colors.outline,
-        ),
+        side: BorderSide(color: colors.outline),
       ),
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              color: color,
-              size: 18,
-            ),
+            Icon(icon, color: color, size: 18),
 
             const SizedBox(height: 4),
 
@@ -1215,20 +1207,14 @@ class _CityStatCard extends StatelessWidget {
       shadowColor: Colors.black.withValues(alpha: 0.05),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: colors.outline,
-        ),
+        side: BorderSide(color: colors.outline),
       ),
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              color: color,
-              size: 18,
-            ),
+            Icon(icon, color: color, size: 18),
 
             const SizedBox(height: 4),
 
@@ -1261,10 +1247,7 @@ class _CityStatCard extends StatelessWidget {
 
 /// A list tile for a report in the recent reports list.
 class _ReportListTile extends StatelessWidget {
-  const _ReportListTile({
-    required this.report,
-    required this.onTap,
-  });
+  const _ReportListTile({required this.report, required this.onTap});
 
   final LocalIssueReport report;
   final VoidCallback onTap;
@@ -1278,35 +1261,25 @@ class _ReportListTile extends StatelessWidget {
       shadowColor: Colors.black.withValues(alpha: 0.05),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: colors.outline,
-        ),
+        side: BorderSide(color: colors.outline),
       ),
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: colors.primaryContainer,
           foregroundColor: colors.primary,
-          child: Icon(
-            Icons.report_outlined,
-            color: colors.primary,
-          ),
+          child: Icon(Icons.report_outlined, color: colors.primary),
         ),
 
         title: Text(
           report.description,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colors.onSurface,
-          ),
+          style: TextStyle(color: colors.onSurface),
         ),
 
         subtitle: Text(
           '${report.id} · ${report.address}\n${report.status}',
-          style: TextStyle(
-            color: colors.onSurfaceVariant,
-            fontSize: 12.5,
-          ),
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12.5),
         ),
 
         isThreeLine: true,

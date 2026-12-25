@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../models/issue_report_draft.dart';
 import '../../theme/app_palette.dart';
@@ -14,18 +17,117 @@ class ReportLocationScreen extends StatefulWidget {
 }
 
 class _ReportLocationScreenState extends State<ReportLocationScreen> {
+  static const LatLng _sahiwalCenter = LatLng(30.6682, 73.1114);
+
   late final TextEditingController address;
+  late final MapController _mapController;
+  LatLng? _selectedLocation;
+  bool _isLocating = false;
 
   @override
   void initState() {
     super.initState();
     address = TextEditingController(text: widget.draft.address);
+    _mapController = MapController();
+    if (widget.draft.latitude != null && widget.draft.longitude != null) {
+      _selectedLocation =
+          LatLng(widget.draft.latitude!, widget.draft.longitude!);
+    }
   }
 
   @override
   void dispose() {
     address.dispose();
+    _mapController.dispose();
     super.dispose();
+  }
+
+  void _selectLocation(LatLng point) {
+    setState(() {
+      _selectedLocation = point;
+      widget.draft.latitude = point.latitude;
+      widget.draft.longitude = point.longitude;
+    });
+  }
+
+  Future<void> _useCurrentLocation() async {
+    if (_isLocating) return;
+    setState(() => _isLocating = true);
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Location services are disabled. Please enable GPS and try again.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Location permission was denied. You can still tap the map to select a location.',
+              ),
+            ),
+          );
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Location permission is permanently denied. Enable it in app settings.',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: Geolocator.openAppSettings,
+            ),
+          ),
+        );
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      if (!mounted) return;
+
+      final point = LatLng(position.latitude, position.longitude);
+      _selectLocation(point);
+      _mapController.move(point, 16.0);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Current location selected on the map.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to get current location: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLocating = false);
+      }
+    }
   }
 
   @override
@@ -48,59 +150,91 @@ class _ReportLocationScreenState extends State<ReportLocationScreen> {
             ),
             const SizedBox(height: 20),
             Container(
-              height: 180,
+              height: 240,
               decoration: BoxDecoration(
                 color: colors.surfaceAlt,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: colors.borderStrong),
               ),
-              child: Stack(
+              clipBehavior: Clip.antiAlias,
+              child: FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: _selectedLocation ?? _sahiwalCenter,
+                  initialZoom: _selectedLocation != null ? 16.0 : 13.0,
+                  onTap: (_, point) => _selectLocation(point),
+                ),
                 children: [
-                  Center(
-                    child: Icon(
-                      Icons.map_outlined,
-                      size: 85,
-                      color: colors.textMuted,
-                    ),
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.example.civic_pulse',
                   ),
-                  Center(
-                    child: Icon(
-                      Icons.location_on,
-                      size: 45,
-                      color: colors.primary,
+                  if (_selectedLocation != null)
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: _selectedLocation!,
+                          width: 45,
+                          height: 45,
+                          alignment: Alignment.topCenter,
+                          child: Icon(
+                            Icons.location_on,
+                            size: 42,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  Positioned(
-                    left: 12,
-                    bottom: 12,
-                    child: Text(
-                      'Map preview (demo)',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textSecondary,
+                  Align(
+                    alignment: Alignment.bottomRight,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface.withValues(alpha: 0.85),
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        '© OpenStreetMap contributors',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
+            if (_selectedLocation != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Selected: ${_selectedLocation!.latitude.toStringAsFixed(5)}, '
+                '${_selectedLocation!.longitude.toStringAsFixed(5)}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             OutlinedButton.icon(
-              onPressed: () {
-                address.text = 'Main Market, Sahiwal, Punjab';
-                widget.draft.address = address.text;
-                setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Demo location added. GPS will be connected later.',
-                    ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.my_location),
-              label: const Text('Use current location (demo)'),
+              onPressed: _isLocating ? null : _useCurrentLocation,
+              icon: _isLocating
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.my_location),
+              label: Text(
+                _isLocating ? 'Getting location...' : 'Use current location',
+              ),
             ),
             const SizedBox(height: 20),
             Text(

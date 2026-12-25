@@ -83,6 +83,8 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
         citizenName: citizenName,
         category: widget.draft.category,
         description: widget.draft.description,
+        latitude: widget.draft.latitude ?? 0.0,
+        longitude: widget.draft.longitude ?? 0.0,
         address: widget.draft.address,
         departmentId: departmentId,
       );

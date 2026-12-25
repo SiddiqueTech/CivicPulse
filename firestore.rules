@@ -294,6 +294,15 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ============ Aggregated city statistics ============
+    // Written only by authorized admins (or Admin SDK scripts).
+    // Contains aggregate counts only - no personal or private report data.
+
+    match /city_stats/{statId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
     // ============ Deny everything else ============
 
     match /{document=**} {

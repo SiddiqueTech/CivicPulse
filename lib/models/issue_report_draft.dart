@@ -7,6 +7,8 @@ class IssueReportDraft {
   String address;
   String photoLabel;
   Uint8List? photoBytes;
+  double? latitude;
+  double? longitude;
   IssueReportDraft({
     required this.category,
     this.description = '',
@@ -14,5 +16,7 @@ class IssueReportDraft {
     this.address = '',
     this.photoLabel = '',
     this.photoBytes,
+    this.latitude,
+    this.longitude,
   });
 }

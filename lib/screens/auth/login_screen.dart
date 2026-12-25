@@ -112,7 +112,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _message(SocialAuthService.instance.mapAuthErrorMessage(e));
     } catch (e) {
       if (!mounted) return;
-      _message('Google sign-in failed. Please check your connection and try again.');
+      final detail = e.toString().replaceFirst('Exception: ', '').trim();
+      _message(
+        detail.isNotEmpty
+            ? detail
+            : 'Google sign-in failed. Please check your connection and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
