@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/user_profile_store.dart';
 import '../../services/firestore_service.dart';
+import '../../services/social_auth_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
@@ -256,6 +257,71 @@ class _SignupScreenState extends State<SignupScreen> {
           _isSubmitting = false;
         });
       }
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    if (_isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final userCred = await SocialAuthService.instance.signInWithGoogle();
+
+      if (!mounted) return;
+
+      if (userCred == null || userCred.user == null) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+
+      await SocialAuthService.instance.handleSocialAuthSuccess(
+        context: context,
+        user: userCred.user!,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _message(SocialAuthService.instance.mapAuthErrorMessage(e));
+    } catch (e) {
+      if (!mounted) return;
+      final detail = e.toString().replaceFirst('Exception: ', '').trim();
+      _message(
+        detail.isNotEmpty
+            ? detail
+            : 'Google sign-in failed. Please check your connection and try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _handleFacebookSignIn() async {
+    if (_isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final userCred = await SocialAuthService.instance.signInWithFacebook();
+
+      if (!mounted) return;
+
+      if (userCred == null || userCred.user == null) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+
+      await SocialAuthService.instance.handleSocialAuthSuccess(
+        context: context,
+        user: userCred.user!,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _message(SocialAuthService.instance.mapAuthErrorMessage(e));
+    } catch (e) {
+      if (!mounted) return;
+      _message('Facebook login failed. Please check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -522,6 +588,50 @@ class _SignupScreenState extends State<SignupScreen> {
                   ? 'Creating account...'
                   : 'Sign Up',
               onPressed: _isSubmitting ? null : _continueToOtp,
+            ),
+
+            const SizedBox(height: 20),
+
+            Row(
+              children: [
+                const Expanded(child: Divider()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    'or sign up with',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                const Expanded(child: Divider()),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            OutlinedButton.icon(
+              onPressed: _isSubmitting ? null : _handleGoogleSignIn,
+              icon: const Icon(Icons.g_mobiledata, size: 26),
+              label: const Text('Google'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.textPrimary,
+                side: BorderSide(color: colors.borderStrong),
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            OutlinedButton.icon(
+              onPressed: _isSubmitting ? null : _handleFacebookSignIn,
+              icon: const Icon(Icons.facebook, size: 22),
+              label: const Text('Facebook'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.textPrimary,
+                side: BorderSide(color: colors.borderStrong),
+                minimumSize: const Size.fromHeight(48),
+              ),
             ),
 
             const SizedBox(height: 16),

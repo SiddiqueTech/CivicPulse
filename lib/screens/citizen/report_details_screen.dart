@@ -14,19 +14,17 @@ class ReportDetailsScreen extends StatefulWidget {
 }
 
 class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
-  late final TextEditingController desc, landmark;
+  late final TextEditingController desc;
 
   @override
   void initState() {
     super.initState();
     desc = TextEditingController(text: widget.draft.description);
-    landmark = TextEditingController(text: widget.draft.landmark);
   }
 
   @override
   void dispose() {
     desc.dispose();
-    landmark.dispose();
     super.dispose();
   }
 
@@ -86,12 +84,6 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 'Describe the issue and where you noticed it...',
               ),
             ),
-            const SizedBox(height: 12),
-            const _Label('Nearby landmark (optional)'),
-            TextField(
-              controller: landmark,
-              decoration: _dec(context, 'e.g. Near the main market'),
-            ),
             const SizedBox(height: 24),
             SizedBox(
               height: 50,
@@ -106,7 +98,6 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                     return;
                   }
                   widget.draft.description = desc.text.trim();
-                  widget.draft.landmark = landmark.text.trim();
                   Navigator.push(
                     context,
                     MaterialPageRoute(

@@ -1,7 +1,9 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../models/city_stats.dart';
 import '../../models/local_issue_report.dart';
 import '../../models/report_history_entry.dart';
 import '../../models/worker.dart';
@@ -52,9 +54,7 @@ Map<String, dynamic> _safeMap(dynamic value) {
 }
 
 /// Converts a Firestore report document into LocalIssueReport.
-LocalIssueReport _reportFromDocument(
-    QueryDocumentSnapshot document,
-    ) {
+LocalIssueReport _reportFromDocument(QueryDocumentSnapshot document) {
   final data = _safeMap(document.data());
 
   final location = _safeMap(data['location']);
@@ -86,18 +86,14 @@ LocalIssueReport _reportFromDocument(
     id: _safeString(data['reportId']) ?? document.id,
     category: _safeString(data['category']) ?? '',
     description: _safeString(data['description']) ?? '',
-    address: _safeString(
-      location['address'] ?? data['address'],
-    ) ??
-        '',
+    address: _safeString(location['address'] ?? data['address']) ?? '',
     createdAt: _safeDate(data['createdAt']),
     status: _safeString(data['status']) ?? 'Reported',
     assignedTo: assignedWorkerId,
-    assignedWorkerName: _safeString(data['assignedWorkerName']) ??
+    assignedWorkerName:
+        _safeString(data['assignedWorkerName']) ??
         (assignedWorkerId != null ? 'Worker' : null),
-    department: _safeString(
-      data['departmentId'] ?? data['department'],
-    ),
+    department: _safeString(data['departmentId'] ?? data['department']),
 
     // Priority is optional because older reports may not contain it.
     priority: _safeString(data['priority']),
@@ -134,16 +130,12 @@ Worker _workerFromDocument(QueryDocumentSnapshot document) {
     id: _safeString(data['uid']) ?? document.id,
     name: _safeString(data['name']) ?? 'Unknown',
     email: _safeString(data['email']) ?? '',
-    department: _safeString(
-      data['departmentName'] ?? data['department'],
-    ) ??
-        'Unknown',
+    department:
+        _safeString(data['departmentName'] ?? data['department']) ?? 'Unknown',
     status: data['workerApproved'] == true ? 'approved' : 'pending',
     phone: _safeString(data['phone']),
-    assignedTaskCount:
-    assignedCount is num ? assignedCount.toInt() : 0,
-    completedTaskCount:
-    completedCount is num ? completedCount.toInt() : 0,
+    assignedTaskCount: assignedCount is num ? assignedCount.toInt() : 0,
+    completedTaskCount: completedCount is num ? completedCount.toInt() : 0,
   );
 }
 
@@ -152,22 +144,113 @@ class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
 
   @override
-  State<AdminDashboardScreen> createState() =>
-      _AdminDashboardScreenState();
+  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _selectedIndex = 0;
 
-  late Stream<QuerySnapshot> _reportsStream;
+  StreamSubscription<QuerySnapshot>? _reportsSubscription;
   late Stream<QuerySnapshot> _pendingWorkersStream;
+
+  List<LocalIssueReport> _reports = [];
+  bool _isLoadingReports = true;
+  String? _reportsError;
+  String? _lastSyncedStatsSignature;
 
   @override
   void initState() {
     super.initState();
 
-    _reportsStream = FirestoreService.instance.getAllReports();
     _pendingWorkersStream = FirestoreService.instance.getWorkersStream();
+    _startReportsListener();
+  }
+
+  void _startReportsListener() {
+    _reportsSubscription?.cancel();
+    setState(() {
+      _isLoadingReports = true;
+      _reportsError = null;
+    });
+
+    _reportsSubscription = FirestoreService.instance.getAllReports().listen(
+      (snapshot) {
+        final reports = _deduplicateReports(
+          snapshot.docs.map(_reportFromDocument),
+        );
+        final rawMaps = <Map<String, dynamic>>[];
+        final seenIds = <String>{};
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final map = data is Map<String, dynamic>
+              ? data
+              : data is Map
+              ? Map<String, dynamic>.from(data)
+              : <String, dynamic>{};
+          final reportId =
+              (map['reportId']?.toString().trim().isNotEmpty == true
+              ? map['reportId'].toString().trim()
+              : doc.id);
+          if (!seenIds.add(reportId)) continue;
+          rawMaps.add(map);
+        }
+
+        // Sync aggregate-only city_stats/overview outside build().
+        _syncCityStatsIfChanged(rawMaps);
+
+        if (!mounted) return;
+        setState(() {
+          _reports = reports;
+          _isLoadingReports = false;
+          _reportsError = null;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _isLoadingReports = false;
+          _reportsError = error.toString();
+        });
+      },
+    );
+  }
+
+  List<LocalIssueReport> _deduplicateReports(
+    Iterable<LocalIssueReport> reports,
+  ) {
+    final byId = <String, LocalIssueReport>{};
+    for (final report in reports) {
+      final id = report.id.trim();
+      if (id.isEmpty) continue;
+      byId[id] = report;
+    }
+    return byId.values.toList();
+  }
+
+  Future<void> _syncCityStatsIfChanged(
+    List<Map<String, dynamic>> rawMaps,
+  ) async {
+    final profile = UserProfileStore.instance.profile;
+    if (!profile.canAccessAdminScreens) return;
+
+    final stats = CityStats.fromReportMaps(rawMaps);
+    final signature = stats.signature;
+    if (signature == _lastSyncedStatsSignature) return;
+
+    _lastSyncedStatsSignature = signature;
+    try {
+      await FirestoreService.instance.updateCityStats(stats.toMap());
+    } catch (error) {
+      // Reset signature so the next snapshot can retry.
+      _lastSyncedStatsSignature = null;
+      debugPrint('Failed to sync city_stats/overview: $error');
+    }
+  }
+
+  @override
+  void dispose() {
+    _reportsSubscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -178,12 +261,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       return _UnauthorizedScreen(
         role: 'Admin',
         message:
-        'Admin access requires authorization from a trusted identity '
+            'Admin access requires authorization from a trusted identity '
             'service. Signup alone does not grant Admin privileges.',
         onBack: () => Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const LoginScreen()),
-              (route) => false,
+          (route) => false,
         ),
       );
     }
@@ -196,9 +279,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             tooltip: 'Notifications',
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const NotificationsScreen(),
-              ),
+              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
             ),
             icon: const Icon(Icons.notifications_none),
           ),
@@ -206,63 +287,49 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ],
       ),
       drawer: _buildDrawer(profile),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: _reportsStream,
-        builder: (context, reportsSnapshot) {
-          if (reportsSnapshot.connectionState ==
-              ConnectionState.waiting &&
-              !reportsSnapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+      body: Builder(
+        builder: (context) {
+          if (_isLoadingReports && _reports.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
           }
 
-          if (reportsSnapshot.hasError) {
+          if (_reportsError != null) {
             return _DashboardError(
-              message: reportsSnapshot.error.toString(),
-              onRetry: () {
-                setState(() {
-                  _reportsStream =
-                      FirestoreService.instance.getAllReports();
-                });
-              },
+              message: _reportsError!,
+              onRetry: _startReportsListener,
             );
           }
 
-          if (!reportsSnapshot.hasData) {
-            return const Center(
-              child: Text('Unable to load reports.'),
-            );
-          }
+          final reports = _reports;
 
-          final reports = reportsSnapshot.data!.docs
-              .map(_reportFromDocument)
-              .toList();
-
+          // Include both newly submitted ('Reported') and worker-submitted
+          // ('Submitted for verification') reports using normalized status
+          // matching so no report awaiting admin action is ever excluded.
           final pendingApprovals = reports
-              .where(
-                (r) => r.status == 'Submitted for verification',
-          )
+              .where((r) => CityStats.isPendingAdminReview(r.status))
               .toList();
 
           final resolvedReports = reports
-              .where((r) => r.status == 'Resolved')
+              .where((r) => CityStats.normalizeStatus(r.status) == 'Resolved')
               .toList();
 
           final rejectedReports = reports
-              .where((r) => r.status == 'Rejected')
+              .where((r) => CityStats.normalizeStatus(r.status) == 'Rejected')
               .toList();
 
           final verifiedReports = reports
-              .where((r) => r.status == 'Verified')
+              .where((r) => CityStats.normalizeStatus(r.status) == 'Verified')
               .toList();
 
-          final assignedReports = reports
-              .where((r) => r.status == 'Assigned')
-              .toList();
+          final assignedReports = reports.where((r) {
+            final s = CityStats.normalizeStatus(r.status);
+            return s == 'Assigned' || s == 'Accepted';
+          }).toList();
 
           final inProgressReports = reports
-              .where((r) => r.status == 'In progress')
+              .where(
+                (r) => CityStats.normalizeStatus(r.status) == 'In progress',
+              )
               .toList();
 
           return ListView(
@@ -350,8 +417,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) =>
-                        const AllReportedIncidentsScreen(),
+                        builder: (_) => const AllReportedIncidentsScreen(),
                       ),
                     ),
                     child: const Text('View all'),
@@ -365,13 +431,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   icon: Icons.assignment_outlined,
                   title: 'No reports yet',
                   detail:
-                  'Submit a report from the citizen flow to see it here.',
+                      'Submit a report from the citizen flow to see it here.',
                   color: context.palette.primary,
                 )
               else
-                ...reports
-                    .take(5)
-                    .map((r) => _RecentReportTile(report: r)),
+                ...reports.take(5).map((r) => _RecentReportTile(report: r)),
 
               const SizedBox(height: 22),
 
@@ -404,7 +468,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   icon: Icons.hourglass_bottom_outlined,
                   title: 'No pending approvals',
                   detail:
-                  'Tasks submitted by workers for verification will appear here.',
+                      'Tasks submitted by workers for verification will appear here.',
                   color: context.palette.warning,
                 )
               else
@@ -450,21 +514,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     );
                   }
 
-                  if (snapshot.connectionState ==
-                      ConnectionState.waiting &&
+                  if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData) {
-                    return const Center(
-                      child: CircularProgressIndicator(),
-                    );
+                    return const Center(child: CircularProgressIndicator());
                   }
 
-                  if (!snapshot.hasData ||
-                      snapshot.data!.docs.isEmpty) {
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
                     return _EmptyStateCard(
                       icon: Icons.person_add_outlined,
                       title: 'No pending worker registrations',
                       detail:
-                      'New worker sign-ups will appear here for admin approval.',
+                          'New worker sign-ups will appear here for admin approval.',
                       color: context.palette.warning,
                     );
                   }
@@ -475,8 +535,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     return data['workerApproved'] != true &&
                         (data['status']?.toString().toLowerCase() !=
                             'approved') &&
-                        (data['status']?.toString().toLowerCase() !=
-                            'active');
+                        (data['status']?.toString().toLowerCase() != 'active');
                   }).toList();
 
                   if (pendingWorkers.isEmpty) {
@@ -491,9 +550,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   return Column(
                     children: pendingWorkers.take(5).map((doc) {
                       final worker = _workerFromDocument(doc);
-                      return _PendingWorkerApprovalTile(
-                        worker: worker,
-                      );
+                      return _PendingWorkerApprovalTile(worker: worker);
                     }).toList(),
                   );
                 },
@@ -525,8 +582,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) =>
-                        const AllReportedIncidentsScreen(),
+                        builder: (_) => const AllReportedIncidentsScreen(),
                       ),
                     ),
                   ),
@@ -548,8 +604,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) =>
-                        const DepartmentManagementScreen(),
+                        builder: (_) => const DepartmentManagementScreen(),
                       ),
                     ),
                   ),
@@ -607,9 +662,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           } else if (i == 2) {
             Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const AdminProfileScreen(),
-              ),
+              MaterialPageRoute(builder: (_) => const AdminProfileScreen()),
             );
           }
         },
@@ -696,8 +749,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) =>
-                    const DepartmentManagementScreen(),
+                    builder: (_) => const DepartmentManagementScreen(),
                   ),
                 );
               },
@@ -709,9 +761,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const AnalyticsScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AnalyticsScreen()),
                 );
               },
             ),
@@ -722,9 +772,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const AdminProfileScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AdminProfileScreen()),
                 );
               },
             ),
@@ -736,18 +784,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const SettingsScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
                 );
               },
             ),
             ListTile(
               leading: const Icon(Icons.logout, color: Colors.red),
-              title: const Text(
-                'Logout',
-                style: TextStyle(color: Colors.red),
-              ),
+              title: const Text('Logout', style: TextStyle(color: Colors.red)),
               onTap: () {
                 Navigator.pop(context);
                 _confirmLogout();
@@ -786,7 +829,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const LoginScreen()),
-            (route) => false,
+        (route) => false,
       );
     }
   }
@@ -796,10 +839,7 @@ class _DashboardError extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
 
-  const _DashboardError({
-    required this.message,
-    required this.onRetry,
-  });
+  const _DashboardError({required this.message, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -809,25 +849,19 @@ class _DashboardError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: context.palette.error,
-            ),
+            Icon(Icons.error_outline, size: 48, color: context.palette.error),
             const SizedBox(height: 12),
             Text(
               'Unable to load reports',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.palette.textSecondary,
-              ),
+              style: TextStyle(color: context.palette.textSecondary),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
@@ -868,11 +902,7 @@ class _UnauthorizedScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.lock_outline,
-                size: 56,
-                color: colors.error,
-              ),
+              Icon(Icons.lock_outline, size: 56, color: colors.error),
               const SizedBox(height: 16),
               Text(
                 '$role access not authorized',
@@ -951,10 +981,7 @@ class _WelcomeCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     'Review, verify, assign, and resolve community reports.',
-                    style: TextStyle(
-                      color: colors.textMuted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: colors.textMuted, fontSize: 12),
                   ),
                 ],
               ),
@@ -1034,11 +1061,7 @@ class _RecentReportTile extends StatelessWidget {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: colors.primaryContainer,
-          child: Icon(
-            Icons.report_outlined,
-            color: colors.primary,
-            size: 20,
-          ),
+          child: Icon(Icons.report_outlined, color: colors.primary, size: 20),
         ),
         title: Text(
           report.description,
@@ -1058,10 +1081,7 @@ class _RecentReportTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
@@ -1197,9 +1217,7 @@ class _EmptyStateCard extends StatelessWidget {
             Text(
               detail,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.palette.textSecondary,
-              ),
+              style: TextStyle(color: context.palette.textSecondary),
             ),
           ],
         ),
@@ -1223,11 +1241,7 @@ class _PendingApprovalTile extends StatelessWidget {
         isThreeLine: true,
         leading: CircleAvatar(
           backgroundColor: colors.primaryContainer,
-          child: Icon(
-            Icons.report_outlined,
-            color: colors.primary,
-            size: 20,
-          ),
+          child: Icon(Icons.report_outlined, color: colors.primary, size: 20),
         ),
         title: Text(
           report.description,
@@ -1241,28 +1255,19 @@ class _PendingApprovalTile extends StatelessWidget {
           children: [
             Text(
               '${report.id} · ${report.category}',
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: colors.textSecondary, fontSize: 12),
             ),
             Text(
               'Worker: ${report.assignedWorkerName ?? report.assignedTo ?? 'Unassigned'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textMuted,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: colors.textMuted, fontSize: 11),
             ),
             Text(
               'Dept: ${report.department ?? 'Not assigned'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textMuted,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: colors.textMuted, fontSize: 11),
             ),
           ],
         ),
@@ -1273,10 +1278,7 @@ class _PendingApprovalTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.orange.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
@@ -1347,19 +1349,13 @@ class _PendingWorkerApprovalTile extends StatelessWidget {
               worker.email,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: colors.textSecondary, fontSize: 12),
             ),
             Text(
               'Dept: ${worker.department}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textMuted,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: colors.textMuted, fontSize: 11),
             ),
           ],
         ),
@@ -1370,10 +1366,7 @@ class _PendingWorkerApprovalTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.amber.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
@@ -1398,9 +1391,7 @@ class _PendingWorkerApprovalTile extends StatelessWidget {
         ),
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => const WorkerManagementScreen(),
-          ),
+          MaterialPageRoute(builder: (_) => const WorkerManagementScreen()),
         ),
       ),
     );

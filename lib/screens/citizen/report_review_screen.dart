@@ -73,15 +73,6 @@ class ReportReviewScreen extends StatelessWidget {
                     'Location',
                     draft.address,
                   ),
-                  if (draft.landmark.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    _item(
-                      context,
-                      Icons.near_me_outlined,
-                      'Nearby landmark',
-                      draft.landmark,
-                    ),
-                  ],
                   const SizedBox(height: 16),
                   _item(
                     context,

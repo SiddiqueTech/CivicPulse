@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -9,12 +8,10 @@ class FirestoreService {
   static final FirestoreService instance = FirestoreService._();
 
   FirebaseFirestore? _dbInstance;
-  FirebaseFirestore get _db =>
-      _dbInstance ??= FirebaseFirestore.instance;
+  FirebaseFirestore get _db => _dbInstance ??= FirebaseFirestore.instance;
 
   FirebaseAuth? _authInstance;
-  FirebaseAuth get _auth =>
-      _authInstance ??= FirebaseAuth.instance;
+  FirebaseAuth get _auth => _authInstance ??= FirebaseAuth.instance;
 
   // Collection references
 
@@ -22,10 +19,9 @@ class FirestoreService {
   CollectionReference get _departments => _db.collection('departments');
   CollectionReference get _reports => _db.collection('reports');
   CollectionReference get _assignments => _db.collection('assignments');
-  CollectionReference get _notifications =>
-      _db.collection('notifications');
-  CollectionReference get _reportHistory =>
-      _db.collection('report_history');
+  CollectionReference get _notifications => _db.collection('notifications');
+  CollectionReference get _reportHistory => _db.collection('report_history');
+  CollectionReference get _cityStats => _db.collection('city_stats');
 
   // Users
 
@@ -151,10 +147,7 @@ class FirestoreService {
       data['workerApproved'] = workerApproved ?? false;
     }
 
-    await _users.doc(uid).set(
-      data,
-      merge ? SetOptions(merge: true) : null,
-    );
+    await _users.doc(uid).set(data, merge ? SetOptions(merge: true) : null);
   }
 
   Future<bool> profileExists(String uid) async {
@@ -163,9 +156,9 @@ class FirestoreService {
   }
 
   Future<void> updateEmailVerificationStatus(
-      String uid,
-      bool emailVerified,
-      ) async {
+    String uid,
+    bool emailVerified,
+  ) async {
     final ref = _users.doc(uid);
     final snap = await ref.get();
 
@@ -324,8 +317,7 @@ class FirestoreService {
     required String address,
     required String departmentId,
   }) async {
-    final reportId =
-        'REP-${DateTime.now().millisecondsSinceEpoch}';
+    final reportId = 'REP-${DateTime.now().millisecondsSinceEpoch}';
 
     await _reports.doc(reportId).set({
       'reportId': reportId,
@@ -356,9 +348,7 @@ class FirestoreService {
   }
 
   Stream<QuerySnapshot> getAllReports() {
-    return _reports
-        .orderBy('createdAt', descending: true)
-        .snapshots();
+    return _reports.orderBy('createdAt', descending: true).snapshots();
   }
 
   Stream<QuerySnapshot> getReportsByStatus(String status) {
@@ -369,9 +359,25 @@ class FirestoreService {
   }
 
   Stream<QuerySnapshot> getReportsByWorker(String workerId) {
-    return _reports
-        .where('assignedWorkerId', isEqualTo: workerId)
-        .snapshots();
+    return _reports.where('assignedWorkerId', isEqualTo: workerId).snapshots();
+  }
+
+  /// Streams aggregated city-wide report statistics from `city_stats/overview`.
+  ///
+  /// Contains only non-personal aggregate counts so citizens and workers
+  /// receive city-wide totals without reading private report documents.
+  Stream<DocumentSnapshot> getCityStatsStream() {
+    return _cityStats.doc('overview').snapshots();
+  }
+
+  /// Writes aggregate-only city statistics to `city_stats/overview`.
+  ///
+  /// Permitted exclusively for authorized admins per Firestore security rules.
+  Future<void> updateCityStats(Map<String, dynamic> statsMap) {
+    return _cityStats.doc('overview').set({
+      ...statsMap,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   /// Updates report status, saves decision notes and notifies the citizen.
@@ -388,11 +394,9 @@ class FirestoreService {
 
       if (!reportSnap.exists) return null;
 
-      final report =
-      reportSnap.data() as Map<String, dynamic>;
+      final report = reportSnap.data() as Map<String, dynamic>;
 
-      final currentStatus =
-          report['status']?.toString() ?? 'Reported';
+      final currentStatus = report['status']?.toString() ?? 'Reported';
 
       const allowedTransitions = <String, List<String>>{
         'Reported': ['Verified', 'Rejected'],
@@ -405,8 +409,7 @@ class FirestoreService {
         'Rejected': [],
       };
 
-      if (!(allowedTransitions[currentStatus] ?? [])
-          .contains(newStatus)) {
+      if (!(allowedTransitions[currentStatus] ?? []).contains(newStatus)) {
         return null;
       }
 
@@ -453,8 +456,7 @@ class FirestoreService {
         'createdAt': now,
       });
 
-      final citizenId =
-          report['citizenId']?.toString().trim() ?? '';
+      final citizenId = report['citizenId']?.toString().trim() ?? '';
       final currentUid = _auth.currentUser?.uid ?? changedByUid;
 
       // Notice target: non-admin callers can only write notifications to callerUid per rules.
@@ -483,8 +485,6 @@ class FirestoreService {
     });
   }
 
-
-
   Future<void> createNotification({
     required String recipientUid,
     required String title,
@@ -493,8 +493,7 @@ class FirestoreService {
     required String? relatedReportId,
   }) async {
     await _notifications.add({
-      'notificationId':
-      DateTime.now().millisecondsSinceEpoch.toString(),
+      'notificationId': DateTime.now().millisecondsSinceEpoch.toString(),
       'recipientUid': recipientUid,
       'title': title,
       'message': message,
@@ -508,9 +507,7 @@ class FirestoreService {
   // Assignments
 
   Stream<QuerySnapshot> getWorkersStream() {
-    return _users
-        .where('role', isEqualTo: 'Worker')
-        .snapshots();
+    return _users.where('role', isEqualTo: 'Worker').snapshots();
   }
 
   /// The screen can filter the returned workers by department.
@@ -535,9 +532,9 @@ class FirestoreService {
   }
 
   bool _workerBelongsToDepartment(
-      Map<String, dynamic> worker,
-      String departmentId,
-      ) {
+    Map<String, dynamic> worker,
+    String departmentId,
+  ) {
     final departmentName = _departmentNameFromId(departmentId);
 
     final possibleValues = [
@@ -591,22 +588,17 @@ class FirestoreService {
         throw Exception('Worker account not found.');
       }
 
-      final report =
-      reportSnap.data() as Map<String, dynamic>;
-      final worker =
-      workerSnap.data() as Map<String, dynamic>;
+      final report = reportSnap.data() as Map<String, dynamic>;
+      final worker = workerSnap.data() as Map<String, dynamic>;
 
-      final currentStatus =
-          report['status']?.toString() ?? 'Reported';
+      final currentStatus = report['status']?.toString() ?? 'Reported';
 
       if (currentStatus != 'Verified') {
-        throw Exception(
-          'Only verified reports can be assigned to workers.',
-        );
+        throw Exception('Only verified reports can be assigned to workers.');
       }
 
-      final alreadyAssigned =
-      (report['assignedWorkerId']?.toString() ?? '').trim();
+      final alreadyAssigned = (report['assignedWorkerId']?.toString() ?? '')
+          .trim();
 
       if (alreadyAssigned.isNotEmpty) {
         throw Exception('This report is already assigned.');
@@ -625,9 +617,7 @@ class FirestoreService {
       }
 
       if (!_workerBelongsToDepartment(worker, departmentId)) {
-        throw Exception(
-          'Worker does not belong to the report department.',
-        );
+        throw Exception('Worker does not belong to the report department.');
       }
 
       final workerName = worker['name']?.toString() ?? 'Worker';
@@ -714,8 +704,7 @@ class FirestoreService {
     required String assignedBy,
   }) async {
     final adminProfile = await getUserProfile(assignedBy);
-    final adminName =
-        adminProfile?['name']?.toString() ?? 'Admin';
+    final adminName = adminProfile?['name']?.toString() ?? 'Admin';
 
     await assignWorkerToReport(
       reportId: reportId,
@@ -750,9 +739,7 @@ class FirestoreService {
   }
 
   Future<void> markNotificationAsRead(String notificationId) {
-    return _notifications.doc(notificationId).update({
-      'isRead': true,
-    });
+    return _notifications.doc(notificationId).update({'isRead': true});
   }
 
   Future<void> markAllNotificationsAsRead(String recipientUid) async {
@@ -794,9 +781,7 @@ class FirestoreService {
   }
 
   Stream<QuerySnapshot> getHistoryByReport(String reportId) {
-    return _reportHistory
-        .where('reportId', isEqualTo: reportId)
-        .snapshots();
+    return _reportHistory.where('reportId', isEqualTo: reportId).snapshots();
   }
 
   // Authentication and registration
@@ -809,13 +794,10 @@ class FirestoreService {
     String? department,
   }) async {
     if (role != 'Citizen' && role != 'Worker') {
-      throw ArgumentError(
-        'Signup only allows Citizen and Worker roles.',
-      );
+      throw ArgumentError('Signup only allows Citizen and Worker roles.');
     }
 
-    final userCredential =
-    await _auth.createUserWithEmailAndPassword(
+    final userCredential = await _auth.createUserWithEmailAndPassword(
       email: email,
       password: password,
     );
@@ -828,13 +810,11 @@ class FirestoreService {
       email: email,
       role: role,
       department: department,
-      departmentName:
-      role == 'Worker' && department != null
+      departmentName: role == 'Worker' && department != null
           ? _departmentNameFromId(department)
           : null,
       workerApproved: role == 'Worker' ? false : null,
-      emailVerified:
-      userCredential.user?.emailVerified ?? false,
+      emailVerified: userCredential.user?.emailVerified ?? false,
     );
 
     return userCredential;

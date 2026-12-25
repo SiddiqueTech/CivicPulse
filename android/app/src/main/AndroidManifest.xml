@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <application
         android:label="CivicPulse"
         android:name="${applicationName}"
@@ -42,4 +45,9 @@
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>
+
+    <!-- Facebook SDK configuration intentionally disabled here because
+         <meta-data> and <intent-filter> directly under <manifest> break
+         Android resource linking (AAPT). Re-add properly inside
+         <application> / <activity> when implementing Facebook Login. -->
 </manifest>

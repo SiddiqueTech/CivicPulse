@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Facebook App ID (find this in the Meta Developer Console under your app settings).
+         Replace with your actual Facebook App ID obtained from:
+         https://developers.facebook.com/apps/
+    -->
+    <string name="facebook_app_id">YOUR_FACEBOOK_APP_ID_HERE</string>
+
+    <!-- Facebook Login version. This article has the full versioning story: https://developers.facebook.com/docs/android/login-with-facebook -->
+    <integer name="facebook_login_protocol_version">5</integer>
+</resources>

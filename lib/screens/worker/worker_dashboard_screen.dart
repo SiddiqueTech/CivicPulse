@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../models/city_stats.dart';
 import '../../models/local_issue_report.dart';
 import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
@@ -228,33 +229,33 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
                   .where((r) => r.status == 'Resolved')
                   .length;
 
-              return StreamBuilder<QuerySnapshot>(
-                stream: FirestoreService.instance.getAllReports(),
-                builder: (context, allSnap) {
-                  final allDocs = allSnap.data?.docs ?? [];
-                  final allReports = allDocs.map(_reportFromDoc).toList();
+              return StreamBuilder<DocumentSnapshot>(
+                stream: FirestoreService.instance.getCityStatsStream(),
+                builder: (context, statsSnap) {
+                  final hasStatsError = statsSnap.hasError;
+                  final isStatsLoading =
+                      statsSnap.connectionState == ConnectionState.waiting &&
+                          !statsSnap.hasData;
+                  final cityStats = statsSnap.hasData
+                      ? CityStats.fromFirestore(statsSnap.data!)
+                      : CityStats.empty();
+                  final deptStats = cityStats.statsForDepartment(dept);
 
-                  final deptReports = allReports.where((r) {
-                    if (dept == 'Unassigned' || dept.isEmpty) return true;
-                    final rDept = (r.department ?? '').toLowerCase();
-                    return rDept == dept.toLowerCase() ||
-                        rDept.contains(dept.toLowerCase());
-                  }).toList();
+                  String fmtDept(int value) {
+                    if (isStatsLoading) return '...';
+                    if (hasStatsError ||
+                        (statsSnap.hasData && !statsSnap.data!.exists)) {
+                      return '-';
+                    }
+                    return '$value';
+                  }
 
-                  final deptTotal = deptReports.length;
-                  final deptAssigned = deptReports
-                      .where((r) =>
-                          r.status == 'Assigned' || r.status == 'Accepted')
-                      .length;
-                  final deptInProgress = deptReports
-                      .where((r) => r.status == 'In progress')
-                      .length;
-                  final deptPendingApproval = deptReports
-                      .where((r) => r.status == 'Submitted for verification')
-                      .length;
-                  final deptResolved = deptReports
-                      .where((r) => r.status == 'Resolved')
-                      .length;
+                  final deptTotal = fmtDept(deptStats.total);
+                  final deptAssigned = fmtDept(deptStats.assigned);
+                  final deptInProgress = fmtDept(deptStats.inProgress);
+                  final deptPendingApproval =
+                      fmtDept(deptStats.submittedForVerification);
+                  final deptResolved = fmtDept(deptStats.resolved);
 
                   return ListView(
                     padding: const EdgeInsets.all(16),

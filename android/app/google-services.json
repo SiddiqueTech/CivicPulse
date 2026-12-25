@@ -12,7 +12,20 @@
           "package_name": "com.example.civic_pulse"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "386886142947-20o8uqunolveh1e560a2paefd6obefnv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.civic_pulse",
+            "certificate_hash": "22d6ebd8596fd59cd3b33825be7a3e12869f17ad"
+          }
+        },
+        {
+          "client_id": "386886142947-knl2ebk10bvjh3d9m5vo338ksvp13m0o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyC5x-p8uvjx54SdpZi60mrRRRXF_rinBdk"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "386886142947-knl2ebk10bvjh3d9m5vo338ksvp13m0o.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "386886142947-0ju6idctu14kpi3l7kmnvl27nitspuuq.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.civicPulse"
+              }
+            }
+          ]
         }
       }
     }
