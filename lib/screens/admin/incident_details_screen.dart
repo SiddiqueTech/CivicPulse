@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -44,9 +43,7 @@ class _AdminIncidentDetailsScreenState
     return result.isEmpty ? null : result;
   }
 
-  LocalIssueReport _convertReport(
-      QueryDocumentSnapshot document,
-      ) {
+  LocalIssueReport _convertReport(DocumentSnapshot document) {
     final rawData = document.data();
     final data = rawData is Map<String, dynamic>
         ? rawData
@@ -68,25 +65,20 @@ class _AdminIncidentDetailsScreenState
       id: _readString(data['reportId']) ?? document.id,
       category: _readString(data['category']) ?? '',
       description: _readString(data['description']) ?? '',
-      address: _readString(
-        location['address'] ?? data['address'],
-      ) ??
-          '',
+      address: _readString(location['address'] ?? data['address']) ?? '',
       createdAt: _readDate(data['createdAt']),
       status: _readString(data['status']) ?? 'Reported',
       assignedTo: assignedWorkerId,
       assignedWorkerName:
-      _readString(data['assignedWorkerName']) ??
+          _readString(data['assignedWorkerName']) ??
           (assignedWorkerId == null ? null : 'Worker'),
-      department: _readString(
-        data['departmentId'] ?? data['department'],
-      ),
+      department: _readString(data['departmentId'] ?? data['department']),
 
       // Priority is optional and is safely read from the document data map.
       priority: _readString(data['priority']),
 
-      completionNote: completionNote ??
-          (completedAtValue == null ? null : 'Completed'),
+      completionNote:
+          completionNote ?? (completedAtValue == null ? null : 'Completed'),
 
       // Photos are stored locally on the Worker phone, not in Firestore.
       beforePhotoBytes: null,
@@ -97,9 +89,7 @@ class _AdminIncidentDetailsScreenState
           ? null
           : _readDate(completedAtValue),
       verifiedBy: _readString(data['verifiedBy']),
-      verifiedAt: verifiedAtValue == null
-          ? null
-          : _readDate(verifiedAtValue),
+      verifiedAt: verifiedAtValue == null ? null : _readDate(verifiedAtValue),
       rejectionReason: _readString(data['rejectionReason']),
       citizenName: _readString(data['citizenName']),
       citizenEmail: _readString(data['citizenEmail']),
@@ -163,8 +153,8 @@ class _AdminIncidentDetailsScreenState
         title: const Text('Incident Details'),
         actions: const [ThemeToggleButton()],
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirestoreService.instance.getAllReports(),
+      body: StreamBuilder<DocumentSnapshot>(
+        stream: FirestoreService.instance.getReportStream(_reportId),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -176,29 +166,11 @@ class _AdminIncidentDetailsScreenState
             );
           }
 
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(child: Text('No reports found'));
-          }
-
-          LocalIssueReport? current;
-
-          for (final document in snapshot.data!.docs) {
-            try {
-              final report = _convertReport(document);
-              if (report.id == _reportId) {
-                current = report;
-                break;
-              }
-            } catch (error) {
-              debugPrint(
-                'Unable to read report ${document.id}: $error',
-              );
-            }
-          }
-
-          if (current == null) {
+          if (!snapshot.hasData || !snapshot.data!.exists) {
             return const Center(child: Text('Report not found'));
           }
+
+          final current = _convertReport(snapshot.data!);
 
           return ListView(
             padding: const EdgeInsets.all(18),
@@ -262,7 +234,8 @@ class _AdminIncidentDetailsScreenState
                       _DetailRow(
                         icon: Icons.person_outline,
                         label: 'Assigned To',
-                        value: current.assignedWorkerName ??
+                        value:
+                            current.assignedWorkerName ??
                             current.assignedTo ??
                             'Unassigned',
                       ),
@@ -344,9 +317,7 @@ class _AdminIncidentDetailsScreenState
                       historySnapshot.data!.docs.isEmpty) {
                     return Text(
                       'No history yet.',
-                      style: TextStyle(
-                        color: context.palette.textMuted,
-                      ),
+                      style: TextStyle(color: context.palette.textMuted),
                     );
                   }
 
@@ -355,9 +326,7 @@ class _AdminIncidentDetailsScreenState
                   if (entries.isEmpty) {
                     return Text(
                       'No history yet.',
-                      style: TextStyle(
-                        color: context.palette.textMuted,
-                      ),
+                      style: TextStyle(color: context.palette.textMuted),
                     );
                   }
 
@@ -393,10 +362,7 @@ class _StatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: color.withValues(alpha: 0.5),
-          width: 1,
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.5), width: 1),
       ),
       child: Text(
         status,
@@ -409,26 +375,7 @@ class _StatusBadge extends StatelessWidget {
     );
   }
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Reported':
-        return Colors.amber;
-      case 'Verified':
-        return Colors.blue;
-      case 'Assigned':
-      case 'Accepted':
-      case 'In progress':
-        return Colors.blue;
-      case 'Submitted for verification':
-        return Colors.orange;
-      case 'Resolved':
-        return Colors.green;
-      case 'Rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
+  Color _statusColor(String status) => AppPalette.light.statusColor(status);
 }
 
 class _DetailRow extends StatelessWidget {
@@ -504,11 +451,7 @@ class _HistoryEntry extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Center(
-              child: Icon(
-                Icons.circle,
-                size: 10,
-                color: colors.primary,
-              ),
+              child: Icon(Icons.circle, size: 10, color: colors.primary),
             ),
           ),
           const SizedBox(width: 10),
@@ -527,12 +470,9 @@ class _HistoryEntry extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${entry.dateOnly} ${entry.shortTimestamp}'
-                      '${entry.actor != null ? " · ${entry.actor}" : ""}'
-                      '${entry.details != null ? " · ${entry.details}" : ""}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: colors.textMuted,
-                  ),
+                  '${entry.actor != null ? " · ${entry.actor}" : ""}'
+                  '${entry.details != null ? " · ${entry.details}" : ""}',
+                  style: TextStyle(fontSize: 11.5, color: colors.textMuted),
                 ),
               ],
             ),
@@ -555,7 +495,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Reported') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: FilledButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -564,7 +504,10 @@ class _ActionButtons extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.verified_outlined),
-              label: const Text('Verify / Reject Report'),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Verify / Reject Report'),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -574,7 +517,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Verified') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: FilledButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -592,7 +535,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Submitted for verification') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: FilledButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -610,7 +553,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Resolved')
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.pop(context),
               icon: const Icon(Icons.check_circle),

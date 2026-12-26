@@ -5,6 +5,7 @@ import 'package:civic_pulse/screens/auth/onboarding_three_screen.dart';
 import 'package:civic_pulse/screens/auth/onboarding_two_screen.dart';
 import 'package:civic_pulse/screens/auth/splash_screen.dart';
 import 'package:civic_pulse/screens/auth/verification_waiting_screen.dart';
+import 'package:civic_pulse/screens/auth/welcome_screen.dart';
 import 'package:civic_pulse/services/local_storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,40 +49,44 @@ void main() {
     },
   );
 
-  testWidgets(
-    'first launch continues from SplashScreen into onboarding',
-    (WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      await LocalStorageService.instance.init();
+  testWidgets('first launch shows Welcome, then onboarding', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await LocalStorageService.instance.init();
 
-      await tester.pumpWidget(const CivicPulseApp());
-      expect(find.byType(SplashScreen), findsOneWidget);
+    await tester.pumpWidget(const CivicPulseApp());
+    expect(find.byType(SplashScreen), findsOneWidget);
 
-      // SplashScreen auto-navigates after 800 ms.
-      await pumpFrames(tester);
+    // SplashScreen auto-navigates after 800 ms to the Welcome screen.
+    await pumpFrames(tester);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(LocalStorageService.instance.hasSeenWelcome, isFalse);
 
-      expect(find.byType(OnboardingOneScreen), findsOneWidget);
-      expect(find.byType(LoginScreen), findsNothing);
-      expect(find.byType(VerificationWaitingScreen), findsNothing);
-    },
-  );
+    await tester.tap(find.text('Get Started'));
+    await pumpFrames(tester);
 
-  testWidgets(
-    'returning user skips onboarding and opens LoginScreen',
-    (WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'civic_pulse_onboarding_completed': true,
-      });
-      await LocalStorageService.instance.init();
+    expect(LocalStorageService.instance.hasSeenWelcome, isTrue);
+    expect(find.byType(OnboardingOneScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(find.byType(VerificationWaitingScreen), findsNothing);
+  });
 
-      await tester.pumpWidget(const CivicPulseApp());
-      await pumpFrames(tester);
+  testWidgets('returning user skips onboarding and opens LoginScreen', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'civic_pulse_onboarding_completed': true,
+    });
+    await LocalStorageService.instance.init();
 
-      expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.byType(OnboardingOneScreen), findsNothing);
-      expect(find.byType(VerificationWaitingScreen), findsNothing);
-    },
-  );
+    await tester.pumpWidget(const CivicPulseApp());
+    await pumpFrames(tester);
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(OnboardingOneScreen), findsNothing);
+    expect(find.byType(VerificationWaitingScreen), findsNothing);
+  });
 
   testWidgets(
     'onboarding runs One -> Two -> Three -> Login and marks completion',
@@ -90,6 +95,9 @@ void main() {
       await LocalStorageService.instance.init();
 
       await tester.pumpWidget(const CivicPulseApp());
+      await pumpFrames(tester);
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      await tester.tap(find.text('Get Started'));
       await pumpFrames(tester);
       expect(find.byType(OnboardingOneScreen), findsOneWidget);
       expect(LocalStorageService.instance.hasCompletedOnboarding, isFalse);

@@ -72,7 +72,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Changes are saved locally for this demo session.',
+                'Keep your profile details up to date.',
                 style: TextStyle(color: colors.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 24),
@@ -117,7 +117,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(height: 24),
               SizedBox(
-                height: 50,
+                height: 54,
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _save,

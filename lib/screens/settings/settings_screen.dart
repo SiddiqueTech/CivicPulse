@@ -13,10 +13,7 @@ class SettingsScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-        actions: const [ThemeToggleButton()],
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -29,7 +26,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'CivicPulse uses a single button in the app bar to switch between Light and Dark Mode.',
+            'Use the button below to switch between Light and Dark Mode.',
             style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: 18),
@@ -39,16 +36,13 @@ class SettingsScreen extends StatelessWidget {
               final isDark = mode == ThemeMode.dark;
               return Card(
                 child: ListTile(
-                  leading: Icon(
-                    isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                    color: colors.primary,
-                  ),
                   title: Text(isDark ? 'Dark mode is on' : 'Light mode is on'),
                   subtitle: Text(
                     isDark
-                        ? 'Tap the sun button in the top bar to switch to Light Mode.'
-                        : 'Tap the moon button in the top bar to switch to Dark Mode.',
+                        ? 'Tap the sun button to switch to Light Mode.'
+                        : 'Tap the moon button to switch to Dark Mode.',
                   ),
+                  trailing: const ThemeToggleButton(),
                 ),
               );
             },

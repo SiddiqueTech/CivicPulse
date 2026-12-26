@@ -76,6 +76,7 @@ class CityStats {
     this.submittedForVerificationCount = 0,
     this.resolvedCount = 0,
     this.rejectedCount = 0,
+    this.rejectedDeletedCount = 0,
     this.otherStatusCount = 0,
     this.categoryCounts = const <String, int>{},
     this.departmentCounts = const <String, DepartmentStats>{},
@@ -158,7 +159,15 @@ class CityStats {
   final int inProgressCount;
   final int submittedForVerificationCount;
   final int resolvedCount;
+
+  /// Total rejected reports, including ones already deleted from the
+  /// database (see [rejectedDeletedCount]).
   final int rejectedCount;
+
+  /// How many rejected reports have been deleted from Firestore. The
+  /// count is kept forever in `city_stats/overview` so statistics totals
+  /// never shrink when a rejected report document is removed.
+  final int rejectedDeletedCount;
   final int otherStatusCount;
   final Map<String, int> categoryCounts;
   final Map<String, DepartmentStats> departmentCounts;
@@ -210,7 +219,7 @@ class CityStats {
           return '$k:${d.total}/${d.assigned}/${d.inProgress}/${d.submittedForVerification}/${d.resolved}/${d.rejected}/${d.other}';
         })
         .join(',');
-    return '$totalReports|$reportedCount|$verifiedCount|$assignedCount|$acceptedCount|$inProgressCount|$submittedForVerificationCount|$resolvedCount|$rejectedCount|$otherStatusCount|$catPart|$deptPart';
+    return '$totalReports|$reportedCount|$verifiedCount|$assignedCount|$acceptedCount|$inProgressCount|$submittedForVerificationCount|$resolvedCount|$rejectedCount|$rejectedDeletedCount|$otherStatusCount|$catPart|$deptPart';
   }
 
   /// Serializes only aggregate counts (no PII) for `city_stats/overview`.
@@ -224,6 +233,7 @@ class CityStats {
     'submittedForVerificationCount': submittedForVerificationCount,
     'resolvedCount': resolvedCount,
     'rejectedCount': rejectedCount,
+    'rejectedDeletedCount': rejectedDeletedCount,
     'otherStatusCount': otherStatusCount,
     'categoryCounts': categoryCounts,
     'departmentCounts': departmentCounts.map(
@@ -288,7 +298,13 @@ class CityStats {
     final inProgress = _readInt(data['inProgressCount']);
     final submitted = _readInt(data['submittedForVerificationCount']);
     final resolved = _readInt(data['resolvedCount']);
-    final rejected = _readInt(data['rejectedCount']);
+    final rejectedDeleted = _readInt(data['rejectedDeletedCount']);
+    // Stored rejectedCount is the total (including deleted). If only the
+    // deleted counter exists so far, it is the total.
+    final storedRejected = _readInt(data['rejectedCount']);
+    final rejected = storedRejected > rejectedDeleted
+        ? storedRejected
+        : rejectedDeleted;
     final other = _readInt(data['otherStatusCount']);
 
     final stats = CityStats(
@@ -301,6 +317,7 @@ class CityStats {
       submittedForVerificationCount: submitted,
       resolvedCount: resolved,
       rejectedCount: rejected,
+      rejectedDeletedCount: rejectedDeleted,
       otherStatusCount: other,
       categoryCounts: categories,
       departmentCounts: departments,
@@ -317,6 +334,7 @@ class CityStats {
       submittedForVerificationCount: submitted,
       resolvedCount: resolved,
       rejectedCount: rejected,
+      rejectedDeletedCount: rejectedDeleted,
       otherStatusCount: other,
       categoryCounts: categories,
       departmentCounts: departments,
@@ -336,7 +354,15 @@ class CityStats {
   }
 
   /// Computes mutually exclusive city-wide stats from raw report maps.
-  factory CityStats.fromReportMaps(Iterable<Map<String, dynamic>> reports) {
+  ///
+  /// [rejectedDeletedCount] is the persistent counter of rejected reports
+  /// already deleted from Firestore; it is added to the rejected total
+  /// (and the grand total) so deleting rejected documents never shrinks
+  /// the statistics.
+  factory CityStats.fromReportMaps(
+    Iterable<Map<String, dynamic>> reports, {
+    int rejectedDeletedCount = 0,
+  }) {
     var reported = 0;
     var verified = 0;
     var assigned = 0;
@@ -413,7 +439,8 @@ class CityStats {
         accepted +
         inProgress +
         resolved +
-        rejected;
+        rejected +
+        rejectedDeletedCount;
 
     return CityStats(
       totalReports: total,
@@ -424,7 +451,8 @@ class CityStats {
       inProgressCount: inProgress,
       submittedForVerificationCount: submitted,
       resolvedCount: resolved,
-      rejectedCount: rejected,
+      rejectedCount: rejected + rejectedDeletedCount,
+      rejectedDeletedCount: rejectedDeletedCount,
       otherStatusCount: other,
       categoryCounts: categories,
       departmentCounts: deptTotals.map(

@@ -61,12 +61,12 @@ class LocalIssueReport {
   final DateTime createdAt;
 
   factory LocalIssueReport.fromDraft(
-      String id,
-      IssueReportDraft draft, {
-        String? citizenName,
-        String? citizenEmail,
-        String? citizenId,
-      }) {
+    String id,
+    IssueReportDraft draft, {
+    String? citizenName,
+    String? citizenEmail,
+    String? citizenId,
+  }) {
     final now = DateTime.now();
 
     return LocalIssueReport(
@@ -95,37 +95,57 @@ class LocalIssueReport {
   /// Reads fields from doc.data() so missing optional fields
   /// do not throw a DocumentSnapshot field exception.
   factory LocalIssueReport.fromFirestore(
-      QueryDocumentSnapshot<Object?> doc, {
-        required String citizenId,
-      }) {
+    QueryDocumentSnapshot<Object?> doc, {
+    required String citizenId,
+  }) {
     final rawData = doc.data();
-
     final data = rawData is Map<String, dynamic>
         ? rawData
         : <String, dynamic>{};
+    return LocalIssueReport.fromMap(doc.id, data, citizenId: citizenId);
+  }
 
+  /// Safely builds a report from a raw Firestore data map.
+  ///
+  /// Every field is optional: a missing `priority` (or any other field)
+  /// yields null/a default instead of throwing
+  /// `Bad state: field "priority" does not exist`.
+  factory LocalIssueReport.fromMap(
+    String id,
+    Map<String, dynamic> data, {
+    String? citizenId,
+  }) {
     final rawLocation = data['location'];
-
     final location = rawLocation is Map
         ? rawLocation
         : const <dynamic, dynamic>{};
+    final assignedWorkerId = _stringValue(data['assignedWorkerId']);
 
     return LocalIssueReport(
-      id: doc.id,
+      id: _stringValue(data['reportId']) ?? id,
       category: _stringValue(data['category']) ?? '',
       description: _stringValue(data['description']) ?? '',
-      address: _stringValue(location['address']) ?? '',
+      address:
+          _stringValue(location['address']) ??
+          _stringValue(data['address']) ??
+          '',
       createdAt: _parseTimestamp(data['createdAt']),
       status: _stringValue(data['status']) ?? 'Reported',
-      assignedTo: data['assignedWorkerId']?.toString(),
+      assignedTo: assignedWorkerId,
       assignedWorkerName:
-      _stringValue(data['assignedWorkerName']),
-      department: _stringValue(data['departmentId']),
+          _stringValue(data['assignedWorkerName']) ??
+          (assignedWorkerId == null ? null : 'Worker'),
+      department:
+          _stringValue(data['departmentId']) ??
+          _stringValue(data['department']),
       citizenName: _stringValue(data['citizenName']),
       citizenEmail: _stringValue(data['citizenEmail']),
-      citizenId: citizenId,
-      completionNote: _stringValue(data['completionNote']),
+      citizenId: citizenId ?? _stringValue(data['citizenId']),
+      completionNote:
+          _stringValue(data['completionNote']) ??
+          (data['completedAt'] == null ? null : 'Completed'),
       priority: _stringValue(data['priority']),
+      completedAt: _parseOptionalTimestamp(data['completedAt']),
       verifiedBy: _stringValue(data['verifiedBy']),
       verifiedAt: _parseOptionalTimestamp(data['verifiedAt']),
       rejectionReason: _stringValue(data['rejectionReason']),

@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +5,7 @@ import '../../services/auth_service.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/theme_toggle_button.dart';
+
 import 'package:civic_pulse/theme/app_palette.dart';
 
 class VerificationWaitingScreen extends StatefulWidget {
@@ -16,8 +16,7 @@ class VerificationWaitingScreen extends StatefulWidget {
       _VerificationWaitingScreenState();
 }
 
-class _VerificationWaitingScreenState
-    extends State<VerificationWaitingScreen>
+class _VerificationWaitingScreenState extends State<VerificationWaitingScreen>
     with WidgetsBindingObserver {
   bool _isChecking = false;
   bool _isResending = false;
@@ -76,7 +75,10 @@ class _VerificationWaitingScreenState
     if (!mounted) return;
 
     final refreshed = _auth.currentUser;
-    final verified = refreshed?.emailVerified ?? false;
+    // Social (Facebook/Google) users never belong on this screen; if one
+    // lands here (e.g. an older build routed them), let them through.
+    final verified =
+        refreshed != null && !AuthService.userNeedsVerification(refreshed);
 
     setState(() => _isChecking = false);
 
@@ -88,9 +90,7 @@ class _VerificationWaitingScreenState
 
         if (!mounted) return;
 
-        _message(
-          'Your email has been verified. Welcome to CivicPulse!',
-        );
+        _message('Your email has been verified. Welcome to CivicPulse!');
 
         await AuthService.instance.navigateAfterAuth(context);
       } catch (e) {
@@ -131,21 +131,15 @@ class _VerificationWaitingScreenState
 
       if (!mounted) return;
 
-      _message(
-        'A new verification link has been sent to ${user.email}.',
-      );
+      _message('A new verification link has been sent to ${user.email}.');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
-      _message(
-        'Could not resend verification email: ${e.message ?? e.code}.',
-      );
+      _message('Could not resend verification email: ${e.message ?? e.code}.');
     } catch (e) {
       if (!mounted) return;
 
-      _message(
-        'Could not resend verification email. Check your connection.',
-      );
+      _message('Could not resend verification email. Check your connection.');
     } finally {
       if (mounted) {
         setState(() => _isResending = false);
@@ -156,9 +150,9 @@ class _VerificationWaitingScreenState
   void _message(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -170,11 +164,7 @@ class _VerificationWaitingScreenState
     final email = _auth.currentUser?.email ?? '';
 
     return Scaffold(
-      appBar: AppBar(
-        actions: const [
-          ThemeToggleButton(),
-        ],
-      ),
+      appBar: AppBar(actions: const [ThemeToggleButton()]),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -200,8 +190,10 @@ class _VerificationWaitingScreenState
 
                 Text(
                   email.isNotEmpty
-                      ? 'A verification link has been sent to $email.'
-                      : 'A verification link has been sent to your email.',
+                      ? 'Please verify $email to continue. If you do not '
+                            'see the verification email, tap Resend below.'
+                      : 'Please verify your email to continue. If you do '
+                            'not see the verification email, tap Resend below.',
                   style: textTheme.bodyMedium?.copyWith(
                     color: colors.textSecondary,
                     height: 1.5,
@@ -254,19 +246,15 @@ class _VerificationWaitingScreenState
 
                 SizedBox(
                   width: double.infinity,
-                  height: 50,
+                  height: 54,
                   child: OutlinedButton.icon(
                     onPressed: _isResending
                         ? null
                         : () => _resendVerificationEmail(),
                     icon: const Icon(Icons.email_outlined),
                     label: Text(
-                      _isResending
-                          ? 'Sending...'
-                          : 'Resend Verification Email',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      _isResending ? 'Sending...' : 'Resend Verification Email',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),

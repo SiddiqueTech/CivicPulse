@@ -29,7 +29,8 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
 
-    final isAssigned = widget.report.assignedTo == currentUid ||
+    final isAssigned =
+        widget.report.assignedTo == currentUid ||
         widget.report.assignedTo == profile.name ||
         widget.report.assignedWorkerName == profile.name;
 
@@ -74,9 +75,9 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
                   Text(
                     current.description,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.textPrimary,
-                        ),
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _DetailRow(
@@ -87,7 +88,8 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
                   _DetailRow(
                     icon: Icons.assignment_outlined,
                     label: 'Assigned To',
-                    value: current.assignedWorkerName ??
+                    value:
+                        current.assignedWorkerName ??
                         current.assignedTo ??
                         'Unassigned',
                   ),
@@ -120,12 +122,21 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
               (s) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: Icon(
-                    _statusIcon(s),
-                    color: _statusColor(s),
+                  leading: CircleAvatar(
+                    backgroundColor: _statusColor(s).withValues(alpha: 0.15),
+                    child: Icon(_statusIcon(s), color: _statusColor(s)),
                   ),
-                  title: Text(s),
-                  subtitle: Text(_statusDescription(s)),
+                  title: Text(
+                    s,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    _statusDescription(s),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _updating ? null : () => _updateTo(current, s),
                 ),
@@ -146,7 +157,10 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
                   ),
                 ),
                 icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('Add Before / After Photos'),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Add Before / After Photos'),
+                ),
               ),
             ),
           ],
@@ -163,7 +177,8 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
       case 'Assigned':
         return ['Accepted'];
       case 'Accepted':
-        return ['In progress'];
+        // Worker may start work, or submit directly if work is already done.
+        return ['In progress', 'Submitted for verification'];
       case 'In progress':
         return ['Submitted for verification'];
       case 'Submitted for verification':
@@ -186,18 +201,7 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
     }
   }
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Accepted':
-        return Colors.green;
-      case 'In progress':
-        return Colors.blue;
-      case 'Submitted for verification':
-        return Colors.orange;
-      default:
-        return Colors.grey;
-    }
-  }
+  Color _statusColor(String status) => AppPalette.light.statusColor(status);
 
   String _statusDescription(String status) {
     switch (status) {
@@ -213,31 +217,30 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
   }
 
   Future<void> _updateTo(LocalIssueReport report, String status) async {
+    if (_updating) return;
     setState(() => _updating = true);
-
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-
-    final res = await FirestoreService.instance.updateReportStatus(
-      reportId: report.id,
-      newStatus: status,
-      changedByUid: currentUid,
-      changedByName: profile.name,
-      note: 'Worker updated status to $status',
-    );
-
-    if (!mounted) return;
-    setState(() => _updating = false);
-
-    if (res != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Status updated to $status')),
+    try {
+      await FirestoreService.instance.updateReportStatus(
+        reportId: report.id,
+        newStatus: status,
+        changedByUid: currentUid,
+        changedByName: profile.name,
+        note: 'Worker updated status to $status',
       );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Status updated to $status')));
       Navigator.pop(context);
-    } else {
+    } catch (error) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update status. Please try again.')),
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
       );
+    } finally {
+      if (mounted) setState(() => _updating = false);
     }
   }
 }
@@ -504,9 +507,9 @@ class _NotAssignedScreen extends StatelessWidget {
               'Not assigned to you',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -517,7 +520,7 @@ class _NotAssignedScreen extends StatelessWidget {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 54,
               child: ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Back'),

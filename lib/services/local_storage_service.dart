@@ -30,6 +30,7 @@ class LocalStorageService {
   static const String _keyPendingWorkers = 'civic_pulse_pending_workers';
   static const String _keyOnboardingCompleted =
       'civic_pulse_onboarding_completed';
+  static const String _keyWelcomeSeen = 'civic_pulse_welcome_seen';
 
   SharedPreferences? _prefs;
 
@@ -143,6 +144,19 @@ class LocalStorageService {
     final prefs = _p;
     if (prefs == null) return;
     await prefs.setBool(_keyOnboardingCompleted, true);
+  }
+
+  /// Whether the first-launch welcome screen has already been seen.
+  ///
+  /// Set when the user taps Get Started, so killing the app during
+  /// onboarding does not replay the welcome screen.
+  bool get hasSeenWelcome => _prefs?.getBool(_keyWelcomeSeen) ?? false;
+
+  /// Persist that the welcome screen was seen.
+  Future<void> markWelcomeSeen() async {
+    final prefs = _p;
+    if (prefs == null) return;
+    await prefs.setBool(_keyWelcomeSeen, true);
   }
 
   // -----------------------------------------------------------------------

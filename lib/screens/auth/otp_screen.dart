@@ -68,8 +68,7 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
   /// [OtpScreen.firebaseAuth] when provided, otherwise the default
   /// [FirebaseAuth.instance], resolved on first use.
   FirebaseAuth get _auth =>
-      widget.firebaseAuth ??
-      (_defaultFirebaseAuth ??= FirebaseAuth.instance);
+      widget.firebaseAuth ?? (_defaultFirebaseAuth ??= FirebaseAuth.instance);
 
   /// Checks whether the current Firebase user's email is verified.
   bool _checkEmailVerificationStatus() {
@@ -107,7 +106,7 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
     } else {
       _message(
         'No Firebase account found. Email verification link cannot be resent '
-            'from this screen. Please use the login screen.',
+        'from this screen. Please use the login screen.',
       );
     }
   }
@@ -135,7 +134,7 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
           } else {
             _message(
               'Your email is not yet verified. Please check your inbox and '
-                  'click the verification link.',
+              'click the verification link.',
             );
           }
         } on FirebaseAuthException catch (e) {
@@ -182,9 +181,9 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
   }
 
   void _message(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -231,16 +230,12 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
     /// and navigates to the appropriate dashboard.
 
     return Scaffold(
-      appBar: AppBar(
-        actions: const [ThemeToggleButton()],
-      ),
+      appBar: AppBar(actions: const [ThemeToggleButton()]),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
           children: [
-            const Center(
-              child: BrandMark(size: 66),
-            ),
+            const Center(child: BrandMark(size: 66)),
             const SizedBox(height: 24),
             Center(
               child: Container(
@@ -297,7 +292,7 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
             // Resend Verification Email
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 54,
               child: OutlinedButton.icon(
                 onPressed: _resendVerificationEmail,
                 icon: const Icon(Icons.email_outlined),
@@ -312,10 +307,8 @@ class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
               onPressed: () {
                 Navigator.pushAndRemoveUntil(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const LoginScreen(),
-                  ),
-                      (route) => false,
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (route) => false,
                 );
               },
               child: const Text('Switch Account'),

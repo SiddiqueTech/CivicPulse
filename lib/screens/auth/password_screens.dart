@@ -93,9 +93,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
@@ -148,7 +146,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               Card(
                 color: colors.primaryContainer.withValues(alpha: 0.3),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   side: BorderSide(
                     color: colors.primary.withValues(alpha: 0.3),
                   ),
@@ -271,7 +269,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Password reset is a UI demo. Without an identity service, changes cannot be saved.',
+              'Choose a new password for your account.',
               style: textTheme.bodyMedium?.copyWith(
                 color: colors.textSecondary,
               ),

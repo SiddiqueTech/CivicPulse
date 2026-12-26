@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/issue_report_draft.dart';
 import '../../models/local_issue_report.dart';
+import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
@@ -54,7 +55,7 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
     // Firestore security rules require isVerified() for report creation,
     // so we enforce this gate here before attempting the write.
     final user = FirebaseAuth.instance.currentUser;
-    if (user != null && !user.emailVerified) {
+    if (AuthService.userNeedsVerification(user)) {
       // Email not verified: show error and return without attempting Firestore write.
       // We do NOT redirect the user away from report submission (per project constraints),
       // but we cannot proceed since Firestore will silently reject the write.
@@ -89,6 +90,7 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
         departmentId: departmentId,
       );
 
+      if (!mounted) return;
       setState(() {
         _reportId = id;
         _report = LocalIssueReport(
@@ -104,12 +106,10 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
       // Firestore write failed - show the actual error instead of pretending success.
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save report: $e'),
-        ),
+        SnackBar(content: Text(FirestoreService.friendlyError(e))),
       );
     } finally {
-      setState(() => _isSubmitting = false);
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -198,7 +198,9 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
             TextButton(
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => ReportTrackingScreen(report: _report)),
+                MaterialPageRoute(
+                  builder: (_) => ReportTrackingScreen(report: _report),
+                ),
               ),
               child: const Text('View Report'),
             ),

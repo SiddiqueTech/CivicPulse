@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/issue_report_draft.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_step_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'report_submitted_screen.dart';
 
@@ -19,6 +20,7 @@ class ReportReviewScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Review Report'),
         actions: const [ThemeToggleButton()],
+        bottom: const ReportStepIndicator(currentStep: 5),
       ),
       body: SafeArea(
         child: ListView(
@@ -83,7 +85,7 @@ class ReportReviewScreen extends StatelessWidget {
                   if (hasPhoto) ...[
                     const SizedBox(height: 12),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       child: Image.memory(
                         draft.photoBytes!,
                         height: 180,
@@ -102,7 +104,7 @@ class ReportReviewScreen extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             SizedBox(
-              height: 50,
+              height: 54,
               child: ElevatedButton.icon(
                 onPressed: () => Navigator.pushReplacement(
                   context,

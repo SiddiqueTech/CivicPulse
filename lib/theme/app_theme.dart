@@ -13,7 +13,7 @@ class AppTheme {
 
   /// Fixed brand colour used by the splash cover, which intentionally keeps the
   /// same deep-teal identity in both modes.
-  static const Color splashBackground = Color(0xFF00383B);
+  static const Color splashBackground = Color(0xFF064E41);
   static const Color splashForeground = Color(0xFFF5F7F8);
   static const Color splashMuted = Color(0xFFC7DEDD);
 
@@ -62,8 +62,9 @@ class AppTheme {
         actionsIconTheme: IconThemeData(color: p.appBarForeground),
         systemOverlayStyle: SystemUiOverlayStyle.light,
         titleTextStyle: TextStyle(
-          fontSize: 19,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
+          overflow: TextOverflow.ellipsis,
           color: p.appBarForeground,
           letterSpacing: 0.1,
         ),
@@ -75,8 +76,11 @@ class AppTheme {
         backgroundColor: p.navBackground,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        height: 72,
+        height: 76,
         indicatorColor: p.navIndicator,
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+        ),
         shadowColor: p.shadow,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith(
@@ -89,7 +93,7 @@ class AppTheme {
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
                 : FontWeight.w500,
@@ -104,11 +108,11 @@ class AppTheme {
         selectedItemColor: p.navSelected,
         unselectedItemColor: p.navUnselected,
         selectedLabelStyle: const TextStyle(
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
         unselectedLabelStyle: const TextStyle(
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: FontWeight.w500,
         ),
         type: BottomNavigationBarType.fixed,
@@ -118,10 +122,10 @@ class AppTheme {
         color: p.surfaceElevated,
         surfaceTintColor: Colors.transparent,
         shadowColor: p.shadow,
-        elevation: 0,
+        elevation: 1,
         margin: const EdgeInsets.all(4),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: p.border),
         ),
       ),
@@ -130,8 +134,8 @@ class AppTheme {
         filled: true,
         fillColor: p.inputFill,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 14,
+          horizontal: 16,
+          vertical: 16,
         ),
         hintStyle: TextStyle(color: p.textMuted, fontSize: 14, height: 1.4),
         labelStyle: TextStyle(color: p.textSecondary, fontSize: 14),
@@ -188,12 +192,12 @@ class AppTheme {
           ),
           elevation: const WidgetStatePropertyAll(0),
           shadowColor: WidgetStatePropertyAll(p.shadow),
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
           textStyle: const WidgetStatePropertyAll(
             TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
         ),
       ),
@@ -211,12 +215,12 @@ class AppTheme {
           overlayColor: WidgetStatePropertyAll(
             p.onPrimary.withValues(alpha: 0.12),
           ),
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
           textStyle: const WidgetStatePropertyAll(
             TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
         ),
       ),
@@ -238,12 +242,12 @@ class AppTheme {
                   : p.borderStrong,
             ),
           ),
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
           textStyle: const WidgetStatePropertyAll(
             TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
           ),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
         ),
       ),
@@ -264,6 +268,7 @@ class AppTheme {
         focusElevation: 2,
         hoverElevation: 3,
         highlightElevation: 3,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: p.snackbarBackground,
@@ -273,11 +278,11 @@ class AppTheme {
           height: 1.4,
         ),
         actionTextColor: isDark
-            ? const Color(0xFF0B4F55)
+            ? const Color(0xFF0B6B5B)
             : const Color(0xFF8FE3D8),
         behavior: SnackBarBehavior.floating,
         elevation: 3,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.surfaceElevated,
@@ -295,7 +300,7 @@ class AppTheme {
           height: 1.45,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(24),
           side: BorderSide(color: p.border),
         ),
       ),
@@ -306,7 +311,7 @@ class AppTheme {
         iconColor: p.textSecondary,
         elevation: 4,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: p.border),
         ),
       ),
@@ -317,7 +322,7 @@ class AppTheme {
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: p.border),
             ),
           ),
@@ -340,12 +345,14 @@ class AppTheme {
           fontWeight: FontWeight.w700,
         ),
         side: BorderSide(color: p.borderStrong),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         checkmarkColor: p.primary,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         surfaceTintColor: Colors.transparent,
       ),
       listTileTheme: ListTileThemeData(
+        minTileHeight: 56,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textColor: p.textPrimary,
         iconColor: p.textSecondary,
         titleTextStyle: TextStyle(
@@ -427,7 +434,7 @@ class AppTheme {
         ),
         textStyle: TextStyle(
           color: p.snackbarText,
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
         waitDuration: const Duration(milliseconds: 350),
@@ -453,7 +460,7 @@ class AppTheme {
         modalBackgroundColor: p.surfaceElevated,
         modalBarrierColor: Colors.black.withValues(alpha: 0.50),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
     );
@@ -466,7 +473,7 @@ class AppTheme {
     primaryContainer: p.primaryContainer,
     onPrimaryContainer: p.onPrimaryContainer,
     secondary: p.brightness == Brightness.light
-        ? const Color(0xFF1D6F72)
+        ? const Color(0xFF10B981)
         : const Color(0xFF9FE3DB),
     onSecondary: p.brightness == Brightness.light
         ? Colors.white
@@ -513,13 +520,13 @@ class AppTheme {
     onInverseSurface: p.snackbarText,
     inversePrimary: p.brightness == Brightness.light
         ? const Color(0xFF8FE3D8)
-        : const Color(0xFF0B4F55),
+        : const Color(0xFF0B6B5B),
     surfaceTint: Colors.transparent,
   );
 
   static OutlineInputBorder _inputBorder(Color color, {double width = 1}) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: color, width: width),
       );
 
@@ -597,7 +604,7 @@ class AppTheme {
         color: p.textPrimary,
       ),
       labelMedium: base.labelMedium?.copyWith(
-        fontSize: 12.5,
+        fontSize: 12,
         fontWeight: FontWeight.w600,
         color: p.textSecondary,
       ),

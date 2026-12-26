@@ -14,14 +14,24 @@ class BrandMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
+        gradient: LinearGradient(
+          colors: [colors.primary, colors.accent],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         shape: BoxShape.circle,
-        border: Border.all(color: colors.border, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: colors.primary.withValues(alpha: 0.30),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       alignment: Alignment.center,
       child: Icon(
         Icons.location_on_rounded,
-        color: colors.primary,
+        color: colors.onPrimary,
         size: size * 0.55,
       ),
     );

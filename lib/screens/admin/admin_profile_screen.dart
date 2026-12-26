@@ -25,7 +25,12 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
   final ImagePicker _picker = ImagePicker();
 
   Future<void> _pickFromGallery() async {
-    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+    final XFile? image = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 70,
+    );
     if (image == null) return;
     final bytes = await image.readAsBytes();
     if (!mounted) return;
@@ -34,7 +39,12 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
 
   Future<void> _pickFromCamera() async {
     try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.camera);
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 70,
+      );
       if (image == null) return;
       final bytes = await image.readAsBytes();
       if (!mounted) return;
@@ -316,7 +326,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
-                height: 50,
+                height: 54,
                 child: OutlinedButton.icon(
                   onPressed: _logout,
                   icon: const Icon(Icons.logout),

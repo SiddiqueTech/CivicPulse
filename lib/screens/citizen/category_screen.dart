@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/issue_report_draft.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_step_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'report_details_screen.dart';
 
@@ -14,16 +15,18 @@ class CategoryScreen extends StatefulWidget {
 
 class _CategoryScreenState extends State<CategoryScreen> {
   String selected = 'Water Supply';
+  // Each category keeps its own friendly colour so citizens can spot it
+  // quickly, even at a glance.
   final categories = const [
-    ('Water Supply', Icons.water_drop_outlined),
-    ('Electricity', Icons.bolt_rounded),
-    ('Gas', Icons.local_fire_department_outlined),
-    ('Sanitation', Icons.delete_outline_rounded),
-    ('Road Maintenance', Icons.add_road_rounded),
-    ('Street Lights', Icons.lightbulb_outline_rounded),
-    ('Drainage', Icons.water_outlined),
-    ('Public Property', Icons.apartment_outlined),
-    ('Other', Icons.more_horiz_rounded),
+    ('Water Supply', Icons.water_drop_outlined, Color(0xFF0284C7)),
+    ('Electricity', Icons.bolt_rounded, Color(0xFFD97706)),
+    ('Gas', Icons.local_fire_department_outlined, Color(0xFFEA580C)),
+    ('Sanitation', Icons.delete_outline_rounded, Color(0xFF059669)),
+    ('Road Maintenance', Icons.add_road_rounded, Color(0xFF475569)),
+    ('Street Lights', Icons.lightbulb_outline_rounded, Color(0xFFCA8A04)),
+    ('Drainage', Icons.water_outlined, Color(0xFF0F766E)),
+    ('Public Property', Icons.apartment_outlined, Color(0xFF7C3AED)),
+    ('Other', Icons.more_horiz_rounded, Color(0xFF64748B)),
   ];
 
   @override
@@ -33,6 +36,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
       appBar: AppBar(
         title: const Text('Report an Issue'),
         actions: const [ThemeToggleButton()],
+        bottom: const ReportStepIndicator(currentStep: 1),
       ),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
@@ -65,7 +69,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   crossAxisCount: 2,
                   crossAxisSpacing: 8,
                   mainAxisSpacing: 8,
-                  childAspectRatio: 2.6,
+                  mainAxisExtent: 74,
                 ),
                 itemBuilder: (context, index) {
                   final item = categories[index];
@@ -74,9 +78,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
                     color: active
                         ? colors.primaryContainer
                         : colors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                       onTap: () => setState(() => selected = item.$1),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
@@ -85,7 +89,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: active ? colors.primary : colors.border,
                             width: active ? 1.8 : 1,
@@ -95,28 +99,22 @@ class _CategoryScreenState extends State<CategoryScreen> {
                           mainAxisAlignment: MainAxisAlignment.start,
                           children: [
                             Container(
-                              width: 28,
-                              height: 28,
+                              width: 38,
+                              height: 38,
                               decoration: BoxDecoration(
-                                color: active
-                                    ? colors.surface
-                                    : colors.surfaceAlt,
+                                color: item.$3.withValues(alpha: 0.14),
                                 shape: BoxShape.circle,
                               ),
-                              child: Icon(
-                                item.$2,
-                                size: 16,
-                                color: colors.primary,
-                              ),
+                              child: Icon(item.$2, size: 20, color: item.$3),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 item.$1,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   fontWeight: active
                                       ? FontWeight.w700
                                       : FontWeight.w600,
@@ -140,7 +138,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
             ),
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 54,
               child: ElevatedButton(
                 onPressed: () => Navigator.push(
                   context,

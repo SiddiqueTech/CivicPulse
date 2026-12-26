@@ -84,14 +84,8 @@ void main() {
   /// screen - which does declare the toggle - within the pumped window.
   final screens = <String, ({Widget screen, bool hasThemeToggle})>{
     'Splash': (screen: const SplashScreen(), hasThemeToggle: true),
-    'Onboarding 1': (
-      screen: const OnboardingOneScreen(),
-      hasThemeToggle: true,
-    ),
-    'Onboarding 2': (
-      screen: const OnboardingTwoScreen(),
-      hasThemeToggle: true,
-    ),
+    'Onboarding 1': (screen: const OnboardingOneScreen(), hasThemeToggle: true),
+    'Onboarding 2': (screen: const OnboardingTwoScreen(), hasThemeToggle: true),
     'Onboarding 3': (
       screen: const OnboardingThreeScreen(),
       hasThemeToggle: true,
@@ -222,14 +216,8 @@ void main() {
       screen: const WorkProgressScreen(),
       hasThemeToggle: true,
     ),
-    'Admin analytics': (
-      screen: const AnalyticsScreen(),
-      hasThemeToggle: true,
-    ),
-    'Admin profile': (
-      screen: const AdminProfileScreen(),
-      hasThemeToggle: true,
-    ),
+    'Admin analytics': (screen: const AnalyticsScreen(), hasThemeToggle: true),
+    'Admin profile': (screen: const AdminProfileScreen(), hasThemeToggle: true),
   };
 
   for (final mode in <ThemeMode>[ThemeMode.light, ThemeMode.dark]) {
@@ -266,7 +254,8 @@ void main() {
           expect(
             find.byType(ThemeToggleButton),
             findsOneWidget,
-            reason: '${entry.key} should expose exactly one shared theme toggle',
+            reason:
+                '${entry.key} should expose exactly one shared theme toggle',
           );
         } else {
           expect(
@@ -276,6 +265,11 @@ void main() {
                 '${entry.key} is designed without a theme toggle '
                 '(its AppBar declares no actions)',
           );
+        }
+
+        if (entry.key == 'Report submitted') {
+          // Flush the 15s submit timeout timer so no timer is pending.
+          await tester.pump(const Duration(seconds: 16));
         }
       });
     }

@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../models/issue_report_draft.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_step_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'report_review_screen.dart';
 
@@ -30,8 +31,10 @@ class _ReportLocationScreenState extends State<ReportLocationScreen> {
     address = TextEditingController(text: widget.draft.address);
     _mapController = MapController();
     if (widget.draft.latitude != null && widget.draft.longitude != null) {
-      _selectedLocation =
-          LatLng(widget.draft.latitude!, widget.draft.longitude!);
+      _selectedLocation = LatLng(
+        widget.draft.latitude!,
+        widget.draft.longitude!,
+      );
     }
   }
 
@@ -112,16 +115,12 @@ class _ReportLocationScreenState extends State<ReportLocationScreen> {
       _mapController.move(point, 16.0);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Current location selected on the map.'),
-        ),
+        const SnackBar(content: Text('Current location selected on the map.')),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to get current location: $e'),
-        ),
+        SnackBar(content: Text('Unable to get current location: $e')),
       );
     } finally {
       if (mounted) {
@@ -137,6 +136,7 @@ class _ReportLocationScreenState extends State<ReportLocationScreen> {
       appBar: AppBar(
         title: const Text('Issue Location'),
         actions: const [ThemeToggleButton()],
+        bottom: const ReportStepIndicator(currentStep: 4),
       ),
       body: SafeArea(
         child: ListView(
@@ -216,10 +216,7 @@ class _ReportLocationScreenState extends State<ReportLocationScreen> {
               Text(
                 'Selected: ${_selectedLocation!.latitude.toStringAsFixed(5)}, '
                 '${_selectedLocation!.longitude.toStringAsFixed(5)}',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: colors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
               ),
             ],
             const SizedBox(height: 14),
@@ -257,7 +254,7 @@ class _ReportLocationScreenState extends State<ReportLocationScreen> {
             ),
             const SizedBox(height: 24),
             SizedBox(
-              height: 50,
+              height: 54,
               child: ElevatedButton(
                 onPressed: () {
                   if (address.text.trim().length < 4) {

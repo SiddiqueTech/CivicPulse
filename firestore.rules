@@ -10,9 +10,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Email/password users must verify their email. Facebook/Google users
+    // authenticated through their provider; Firebase may report
+    // email_verified=false for them (notably Facebook), so the provider
+    // itself counts as verification.
     function isVerified() {
       return isSignedIn()
-        && request.auth.token.email_verified == true;
+        && (request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider
+            in ['facebook.com', 'google.com']);
     }
 
     function callerUid() {
@@ -38,11 +44,27 @@ service cloud.firestore {
         && callerProfile().adminAuthorized == true;
     }
 
+    // A Worker counts as approved only after Admin approval
+    // (workerApproved == true / status Active or Approved). Explicit
+    // Pending or Rejected workers get no task/report access. A legacy
+    // worker document with NEITHER approval field is treated as approved
+    // so long-standing workers are not trapped; every current signup
+    // writes both fields, so new workers are always held until approval.
     function isApprovedWorker() {
       return isVerified()
         && callerProfileExists()
         && callerProfile().role == 'Worker'
-        && callerProfile().workerApproved == true;
+        && callerProfile().get('status', '') != 'Rejected'
+        && callerProfile().get('status', '') != 'rejected'
+        && (
+          callerProfile().get('workerApproved', false) == true
+          || callerProfile().get('status', '') in
+            ['Active', 'Approved', 'active', 'approved']
+          || (
+            !('workerApproved' in callerProfile())
+            && !('status' in callerProfile())
+          )
+        );
     }
 
     function protectedProfileFields() {
@@ -56,10 +78,22 @@ service cloud.firestore {
     }
 
     function workerEditableReportFields() {
-      return ['status', 'updatedAt'];
+      return [
+        'status',
+        'updatedAt',
+        // Decline flow: worker clears the assignment so the report
+        // returns to the admin queue for reassignment.
+        'assignedWorkerId',
+        'assignedWorkerName',
+        'declineReason',
+        'lastDeclinedBy',
+        'lastDeclinedAt'
+      ];
     }
 
     // Workers can only move reports through these transitions.
+    // Note: declining is Assigned -> Verified with the assignment cleared;
+    // a worker can never terminally reject a citizen's report.
     function isValidWorkerStatusTransition(before, after) {
       return before.status is string
         && after.status is string
@@ -67,12 +101,35 @@ service cloud.firestore {
           (before.status == 'Assigned'
             && after.status == 'Accepted')
           ||
+          (before.status == 'Assigned'
+            && after.status == 'Verified'
+            && after.assignedWorkerId == null)
+          ||
           (before.status == 'Accepted'
             && after.status == 'In progress')
+          ||
+          (before.status == 'Accepted'
+            && after.status == 'Submitted for verification')
           ||
           (before.status == 'In progress'
             && after.status == 'Submitted for verification')
         );
+    }
+
+    // Valid report-history transitions (mirrors the app workflow).
+    function isValidHistoryTransition(oldStatus, newStatus) {
+      return (oldStatus == 'Reported'
+          && newStatus in ['Verified', 'Rejected'])
+        || (oldStatus == 'Verified'
+          && newStatus in ['Assigned', 'Rejected'])
+        || (oldStatus == 'Assigned'
+          && newStatus in ['Accepted', 'Verified', 'Rejected'])
+        || (oldStatus == 'Accepted'
+          && newStatus in ['In progress', 'Submitted for verification', 'Rejected'])
+        || (oldStatus == 'In progress'
+          && newStatus in ['Submitted for verification', 'Rejected'])
+        || (oldStatus == 'Submitted for verification'
+          && newStatus in ['Resolved', 'In progress', 'Rejected']);
     }
 
     function isReportParticipant(reportData) {
@@ -188,16 +245,28 @@ service cloud.firestore {
 
     match /assignments/{assignmentId} {
 
-      // Workers read their own assignments; admins read all.
+      // Approved workers read their own assignments; admins read all.
+      // A pending/rejected worker cannot read tasks before approval.
       allow read: if isVerified()
         && (
-          resource.data.workerId == callerUid()
+          (
+            isApprovedWorker()
+            && resource.data.workerId == callerUid()
+          )
           || isAdmin()
         );
 
-      // Only admins manage assignments.
+      // Only admins create assignments. The assigned worker may only mark
+      // their own assignment as Declined (status/updatedAt/declineReason).
       allow create: if isAdmin();
-      allow update: if isAdmin();
+      allow update: if isAdmin()
+        || (
+          isApprovedWorker()
+          && resource.data.workerId == callerUid()
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['status', 'updatedAt', 'declineReason'])
+          && request.resource.data.status == 'Declined'
+        );
       allow delete: if isAdmin();
     }
 
@@ -212,12 +281,32 @@ service cloud.firestore {
           || isAdmin()
         );
 
-      // Admin can notify any user.
-      // Other users can create notifications for themselves only.
+      // Admin can notify any user. Other users can create notifications
+      // for themselves, and the assigned approved worker can notify the
+      // citizen who owns the related report about a status change.
       allow create: if isVerified()
         && (
           isAdmin()
           || request.resource.data.recipientUid == callerUid()
+          || (
+            isApprovedWorker()
+            && request.resource.data.relatedReportId is string
+            && exists(
+              /databases/$(database)/documents/reports/$(request.resource.data.relatedReportId)
+            )
+            && get(
+              /databases/$(database)/documents/reports/$(request.resource.data.relatedReportId)
+            ).data.assignedWorkerId == callerUid()
+            && request.resource.data.recipientUid == get(
+              /databases/$(database)/documents/reports/$(request.resource.data.relatedReportId)
+            ).data.citizenId
+            && request.resource.data.type in [
+              'status_changed',
+              'work_submitted',
+              'report_resolved',
+              'report_rejected'
+            ]
+          )
         );
 
       // Only isRead can be changed by recipient or admin.
@@ -283,11 +372,19 @@ service cloud.firestore {
             /databases/$(database)/documents/reports/$(request.resource.data.reportId)
           ).data
         )
+        && isValidHistoryTransition(
+          request.resource.data.oldStatus,
+          request.resource.data.newStatus
+        )
         && (
           isAdmin()
+          // For worker history, the report must currently be at the old
+          // status (history is written in the same transaction as the
+          // status change, so rules still see the pre-transaction doc),
+          // except decline where the assignment has just been cleared.
           || get(
             /databases/$(database)/documents/reports/$(request.resource.data.reportId)
-          ).data.status == request.resource.data.newStatus
+          ).data.status == request.resource.data.oldStatus
         );
 
       // Only admins can update or delete history.

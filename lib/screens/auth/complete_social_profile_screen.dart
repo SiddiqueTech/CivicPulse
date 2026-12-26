@@ -12,10 +12,7 @@ import '../../widgets/theme_toggle_button.dart';
 /// Screen displayed to first-time Google or Facebook users to complete their profile
 /// (Full Name, Phone Number, Role selection: Citizen or Worker, Department if Worker).
 class CompleteSocialProfileScreen extends StatefulWidget {
-  const CompleteSocialProfileScreen({
-    super.key,
-    required this.user,
-  });
+  const CompleteSocialProfileScreen({super.key, required this.user});
 
   final User user;
 
@@ -46,13 +43,9 @@ class _CompleteSocialProfileScreenState
   @override
   void initState() {
     super.initState();
-    nameController = TextEditingController(
-      text: widget.user.displayName ?? '',
-    );
+    nameController = TextEditingController(text: widget.user.displayName ?? '');
     // For Facebook sign-ins, email may be unavailable; allow user to edit
-    emailController = TextEditingController(
-      text: widget.user.email ?? '',
-    );
+    emailController = TextEditingController(text: widget.user.email ?? '');
     phoneController = TextEditingController(
       text: widget.user.phoneNumber ?? '',
     );
@@ -67,9 +60,7 @@ class _CompleteSocialProfileScreenState
   }
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   bool _isValidEmail(String email) {
@@ -204,7 +195,7 @@ class _CompleteSocialProfileScreenState
                 Expanded(
                   child: _RoleOption(
                     title: 'Citizen',
-                    subtitle: 'Report local issues',
+                    subtitle: 'Report civic issues',
                     icon: Icons.person_outline_rounded,
                     selected: selectedRole == 'Citizen',
                     onTap: () => setState(() {
@@ -276,7 +267,8 @@ class _CompleteSocialProfileScreenState
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              readOnly: widget.user.email != null && widget.user.email!.isNotEmpty,
+              readOnly:
+                  widget.user.email != null && widget.user.email!.isNotEmpty,
               decoration: const InputDecoration(
                 hintText: 'Enter your email address',
                 prefixIcon: Icon(Icons.email_outlined),
@@ -318,9 +310,9 @@ class _FieldLabel extends StatelessWidget {
     return Text(
       text,
       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: colors.textPrimary,
-          ),
+        fontWeight: FontWeight.w700,
+        color: colors.textPrimary,
+      ),
     );
   }
 }
@@ -346,16 +338,13 @@ class _RoleOption extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 14,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
           color: selected ? colors.primaryContainer : colors.surface,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? colors.primary : colors.borderStrong,
             width: selected ? 1.6 : 1,
@@ -364,11 +353,7 @@ class _RoleOption extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              icon,
-              color: colors.primary,
-              size: 25,
-            ),
+            Icon(icon, color: colors.primary, size: 25),
             const SizedBox(height: 8),
             Text(
               title,
@@ -380,10 +365,7 @@ class _RoleOption extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               subtitle,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: colors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
             ),
             const SizedBox(height: 7),
             Align(

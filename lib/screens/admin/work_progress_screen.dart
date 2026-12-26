@@ -3,7 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/local_issue_report.dart';
 import '../../services/firestore_service.dart';
+import '../../models/city_stats.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/status_filter_chips.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'incident_details_screen.dart';
 
@@ -22,13 +24,15 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
 
   final TextEditingController _searchController = TextEditingController();
 
-  final List<String> _statusOptions = [
-    'All',
-    'Assigned',
-    'Accepted',
-    'In progress',
-    'Submitted for verification',
-  ];
+  final List<String> _statusOptions = StatusFilterChips.reportStatuses;
+
+  @override
+  void initState() {
+    super.initState();
+    // Rejected reports are deleted from the database; only the count is
+    // kept in Statistics. Clean up any that still exist.
+    FirestoreService.instance.migrateRejectedReportsToCounter();
+  }
 
   @override
   void dispose() {
@@ -63,7 +67,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
     final location = _readMap(data['location']);
     final assignedWorkerId =
         _readString(data['assignedWorkerId']) ??
-            _readString(data['assignedTo']);
+        _readString(data['assignedTo']);
 
     final completedAtValue = data['completedAt'];
     final verifiedAtValue = data['verifiedAt'];
@@ -72,21 +76,18 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
       id: _readString(data['reportId']) ?? document.id,
       category: _readString(data['category']) ?? 'Uncategorized',
       description: _readString(data['description']) ?? '',
-      address: _readString(
-            location['address'] ?? data['address'],
-          ) ??
+      address:
+          _readString(location['address'] ?? data['address']) ??
           'Address not available',
       createdAt: _readDate(data['createdAt']),
       status: _readString(data['status']) ?? 'Reported',
       assignedTo: assignedWorkerId,
       assignedWorkerName:
           _readString(data['assignedWorkerName']) ??
-              (assignedWorkerId == null
-                  ? null
-                  : workerNames[assignedWorkerId] ?? 'Worker'),
-      department: _readString(
-        data['departmentId'] ?? data['department'],
-      ),
+          (assignedWorkerId == null
+              ? null
+              : workerNames[assignedWorkerId] ?? 'Worker'),
+      department: _readString(data['departmentId'] ?? data['department']),
       priority: _readString(data['priority']),
       completionNote: _readString(data['completionNote']),
       beforePhotoBytes: null,
@@ -96,9 +97,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
           ? null
           : _readDate(completedAtValue),
       verifiedBy: _readString(data['verifiedBy']),
-      verifiedAt: verifiedAtValue == null
-          ? null
-          : _readDate(verifiedAtValue),
+      verifiedAt: verifiedAtValue == null ? null : _readDate(verifiedAtValue),
       rejectionReason: _readString(data['rejectionReason']),
       citizenName: _readString(data['citizenName']),
       citizenEmail: _readString(data['citizenEmail']),
@@ -107,35 +106,32 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
     );
   }
 
-  bool _matchesFilters(
-    LocalIssueReport report,
-    String workerId,
-  ) {
+  bool _matchesFilters(LocalIssueReport report, String workerId) {
     final search = _searchController.text.trim().toLowerCase();
 
-    final matchesStatus = _selectedStatus == 'All' ||
-        report.status.toLowerCase() ==
-            _selectedStatus.toLowerCase();
+    final matchesStatus =
+        _selectedStatus == 'All' ||
+        CityStats.normalizeStatus(report.status) == _selectedStatus;
 
-    final matchesWorker = _selectedWorker == 'All' ||
-        workerId == _selectedWorker;
+    final matchesWorker =
+        _selectedWorker == 'All' || workerId == _selectedWorker;
 
-    final matchesDepartment = _selectedDepartment == 'All' ||
+    final matchesDepartment =
+        _selectedDepartment == 'All' ||
         (report.department ?? '').toLowerCase() ==
             _selectedDepartment.toLowerCase();
 
-    final matchesCategory = _selectedCategory == 'All' ||
-        report.category.toLowerCase() ==
-            _selectedCategory.toLowerCase();
+    final matchesCategory =
+        _selectedCategory == 'All' ||
+        report.category.toLowerCase() == _selectedCategory.toLowerCase();
 
-    final matchesSearch = search.isEmpty ||
+    final matchesSearch =
+        search.isEmpty ||
         report.id.toLowerCase().contains(search) ||
         report.description.toLowerCase().contains(search) ||
         report.category.toLowerCase().contains(search) ||
         report.address.toLowerCase().contains(search) ||
-        (report.assignedWorkerName ?? '')
-            .toLowerCase()
-            .contains(search);
+        (report.assignedWorkerName ?? '').toLowerCase().contains(search);
 
     return matchesStatus &&
         matchesWorker &&
@@ -171,53 +167,35 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
         '${date.minute.toString().padLeft(2, '0')}';
   }
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Assigned':
-        return Colors.blue;
-      case 'Accepted':
-        return Colors.indigo;
-      case 'In progress':
-        return Colors.orange;
-      case 'Submitted for verification':
-        return Colors.deepOrange;
-      default:
-        return Colors.grey;
-    }
-  }
+  Color _statusColor(String status) => AppPalette.light.statusColor(status);
 
-  Widget _buildDropdown({
+  Widget _buildChipRow({
     required String label,
     required String value,
     required List<String> options,
-    required ValueChanged<String?> onChanged,
+    required ValueChanged<String> onChanged,
   }) {
-    final colors = context.palette;
-
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
-      ),
-      items: options.map((option) {
-        return DropdownMenuItem<String>(
-          value: option,
+    return Row(
+      children: [
+        SizedBox(
+          width: 76,
           child: Text(
-            option,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: colors.textPrimary),
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: context.palette.textMuted,
+            ),
           ),
-        );
-      }).toList(),
-      onChanged: onChanged,
+        ),
+        Expanded(
+          child: StatusFilterChips(
+            options: options,
+            selected: value,
+            onSelected: onChanged,
+          ),
+        ),
+      ],
     );
   }
 
@@ -229,7 +207,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
         child: Column(
           children: [
             TextField(
@@ -246,55 +224,58 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
                   },
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            _buildDropdown(
-              label: 'Filter by Status',
-              value: _selectedStatus,
+            const SizedBox(height: 8),
+            // Status filters as horizontal chips, like citizen reports.
+            StatusFilterChips(
               options: _statusOptions,
-              onChanged: (value) {
-                setState(() {
-                  _selectedStatus = value ?? 'All';
-                });
-              },
+              selected: _selectedStatus,
+              onSelected: (value) => setState(() => _selectedStatus = value),
             ),
-            const SizedBox(height: 12),
-            _buildDropdown(
-              label: 'Filter by Worker',
+            if (_selectedStatus == 'Rejected')
+              StreamBuilder<DocumentSnapshot>(
+                stream: FirestoreService.instance.getCityStatsStream(),
+                builder: (context, statsSnap) {
+                  final count = statsSnap.hasData
+                      ? CityStats.fromFirestore(statsSnap.data!).rejectedCount
+                      : 0;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Rejected reports are removed from the database. '
+                        'Total rejected so far: $count',
+                        style: TextStyle(
+                          color: context.palette.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            _buildChipRow(
+              label: 'Worker',
               value: _selectedWorker,
               options: ['All', ...workers],
-              onChanged: (value) {
-                setState(() {
-                  _selectedWorker = value ?? 'All';
-                });
-              },
+              onChanged: (value) => setState(() => _selectedWorker = value),
             ),
-            const SizedBox(height: 12),
-            _buildDropdown(
-              label: 'Filter by Department',
+            _buildChipRow(
+              label: 'Department',
               value: _selectedDepartment,
               options: ['All', ...departments],
-              onChanged: (value) {
-                setState(() {
-                  _selectedDepartment = value ?? 'All';
-                });
-              },
+              onChanged: (value) => setState(() => _selectedDepartment = value),
             ),
-            const SizedBox(height: 12),
-            _buildDropdown(
-              label: 'Filter by Category',
+            _buildChipRow(
+              label: 'Category',
               value: _selectedCategory,
               options: ['All', ...categories],
-              onChanged: (value) {
-                setState(() {
-                  _selectedCategory = value ?? 'All';
-                });
-              },
+              onChanged: (value) => setState(() => _selectedCategory = value),
             ),
-            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
@@ -324,14 +305,12 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         onTap: () {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => AdminIncidentDetailsScreen(
-                report: report,
-              ),
+              builder: (_) => AdminIncidentDetailsScreen(report: report),
             ),
           );
         },
@@ -377,10 +356,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
                 report.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: colors.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 12),
               _infoRow(
@@ -398,22 +374,14 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
                 'Department',
                 _displayDepartment(report.department),
               ),
-              _infoRow(
-                Icons.location_on_outlined,
-                'Location',
-                report.address,
-              ),
+              _infoRow(Icons.location_on_outlined, 'Location', report.address),
               _infoRow(
                 Icons.calendar_today_outlined,
                 'Created',
                 _formatDate(report.createdAt),
               ),
               if (report.priority != null)
-                _infoRow(
-                  Icons.flag_outlined,
-                  'Priority',
-                  report.priority!,
-                ),
+                _infoRow(Icons.flag_outlined, 'Priority', report.priority!),
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
@@ -432,11 +400,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
     );
   }
 
-  Widget _infoRow(
-    IconData icon,
-    String label,
-    String value,
-  ) {
+  Widget _infoRow(IconData icon, String label, String value) {
     final colors = context.palette;
 
     return Padding(
@@ -456,10 +420,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
           Expanded(
             child: Text(
               value,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.textPrimary,
-              ),
+              style: TextStyle(fontSize: 12, color: colors.textPrimary),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -473,9 +434,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Work Progress'),
-        actions: const [
-          ThemeToggleButton(),
-        ],
+        actions: const [ThemeToggleButton()],
       ),
       body: StreamBuilder<QuerySnapshot>(
         stream: FirestoreService.instance.getWorkersStream(),
@@ -493,12 +452,9 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
             );
           }
 
-          if (workerSnapshot.connectionState ==
-                  ConnectionState.waiting &&
+          if (workerSnapshot.connectionState == ConnectionState.waiting &&
               !workerSnapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+            return const Center(child: CircularProgressIndicator());
           }
 
           final workerNames = <String, String>{};
@@ -511,7 +467,8 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
               continue;
             }
 
-            final name = _readString(data['name']) ??
+            final name =
+                _readString(data['name']) ??
                 _readString(data['fullName']) ??
                 'Worker';
 
@@ -535,100 +492,66 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
                 );
               }
 
-              if (reportSnapshot.connectionState ==
-                      ConnectionState.waiting &&
+              if (reportSnapshot.connectionState == ConnectionState.waiting &&
                   !reportSnapshot.hasData) {
-                return const Center(
-                  child: CircularProgressIndicator(),
-                );
+                return const Center(child: CircularProgressIndicator());
               }
 
               final reports = <LocalIssueReport>[];
 
               for (final document in reportSnapshot.data?.docs ?? []) {
                 try {
-                  final data = _readMap(document.data());
-
-                  final status =
-                      _readString(data['status']) ?? 'Reported';
-
-                  const activeStatuses = [
-                    'Assigned',
-                    'Accepted',
-                    'In progress',
-                    'Submitted for verification',
-                  ];
-
-                  if (!activeStatuses.contains(status)) {
-                    continue;
-                  }
-
-                  reports.add(
-                    _convertReport(document, workerNames),
-                  );
+                  reports.add(_convertReport(document, workerNames));
                 } catch (error) {
-                  debugPrint(
-                    'Unable to convert report ${document.id}: $error',
-                  );
+                  debugPrint('Unable to convert report ${document.id}: $error');
                 }
               }
 
-              final departments = reports
-                  .map((report) => report.department)
-                  .whereType<String>()
-                  .where((value) => value.isNotEmpty)
-                  .toSet()
-                  .toList()
-                ..sort();
+              final departments =
+                  reports
+                      .map((report) => report.department)
+                      .whereType<String>()
+                      .where((value) => value.isNotEmpty)
+                      .toSet()
+                      .toList()
+                    ..sort();
 
-              final categories = reports
-                  .map((report) => report.category)
-                  .where((value) => value.isNotEmpty)
-                  .toSet()
-                  .toList()
-                ..sort();
+              final categories =
+                  reports
+                      .map((report) => report.category)
+                      .where((value) => value.isNotEmpty)
+                      .toSet()
+                      .toList()
+                    ..sort();
 
               final filteredReports = reports.where((report) {
-                return _matchesFilters(
-                  report,
-                  report.assignedTo ?? '',
-                );
-              }).toList()
-                ..sort(
-                  (a, b) => b.createdAt.compareTo(a.createdAt),
-                );
+                return _matchesFilters(report, report.assignedWorkerName ?? '');
+              }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(
-                    'Active Work Overview',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.textPrimary,
-                        ),
+                    'Work Overview',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    'Monitor reports assigned to workers and their progress.',
+                    'Monitor reports and worker progress by status.',
                     style: TextStyle(
                       color: context.palette.textSecondary,
                       fontSize: 13,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _buildFilters(
-                    workerOptions,
-                    departments,
-                    categories,
-                  ),
+                  _buildFilters(workerOptions, departments, categories),
                   Row(
                     children: [
                       Text(
-                        'Active Reports',
+                        'Reports',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -658,7 +581,7 @@ class _WorkProgressScreenState extends State<WorkProgressScreen> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'No matching active reports found.',
+                            'No matching reports found.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: context.palette.textSecondary,

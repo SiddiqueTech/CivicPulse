@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../models/report_history_entry.dart';
 import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
@@ -30,54 +29,14 @@ class _DuplicateReviewScreenState extends State<DuplicateReviewScreen> {
 
   Stream<List<(LocalIssueReport, LocalIssueReport)>> _loadDuplicatePairs() {
     return FirestoreService.instance.getAllReports().map((snapshot) {
-      final list = snapshot.docs
-          .map(
-            (doc) => LocalIssueReport(
-              id: doc['reportId'] ?? doc.id,
-              category: doc['category'] ?? '',
-              description: doc['description'] ?? '',
-              address: doc['location']?['address'] ?? doc['address'] ?? '',
-              createdAt: (doc['createdAt'] as dynamic).toDate(),
-              status: doc['status'] ?? 'Reported',
-              assignedTo: doc['assignedWorkerId'],
-              assignedWorkerName: doc['assignedWorkerId'] != null
-                  ? 'Worker'
-                  : null,
-              department: doc['departmentId'] ?? doc['department'],
-              priority: doc['priority'],
-              completionNote: doc['completedAt'] != null ? 'Completed' : null,
-              beforePhotoBytes: null,
-              afterPhotoBytes: null,
-              photoBytes: null,
-              completedAt: doc['completedAt'] != null
-                  ? (doc['completedAt'] as dynamic).toDate()
-                  : null,
-              verifiedBy: doc['verifiedBy'],
-              verifiedAt: doc['verifiedAt'] != null
-                  ? (doc['verifiedAt'] as dynamic).toDate()
-                  : null,
-              rejectionReason: doc['rejectionReason'],
-              citizenName: doc['citizenName'],
-              citizenEmail: doc['citizenEmail'],
-              citizenId: doc['citizenId'],
-              history:
-                  (doc['history'] as List<dynamic>?)
-                      ?.map(
-                        (h) => ReportHistoryEntry(
-                          action: h['action'] ?? '',
-                          timestamp:
-                              (h['createdAt'] as dynamic?)?.toDate() ??
-                              DateTime.now(),
-                          actor: h['actor'] ?? '',
-                          details: h['details'] ?? '',
-                          reportId: h['reportId'] ?? '',
-                        ),
-                      )
-                      .toList() ??
-                  const [],
-            ),
-          )
-          .toList();
+      final list = snapshot.docs.map((doc) {
+        final raw = doc.data();
+        // Safe map access: missing fields (e.g. priority) must not throw.
+        return LocalIssueReport.fromMap(
+          doc.id,
+          raw is Map<String, dynamic> ? raw : <String, dynamic>{},
+        );
+      }).toList();
 
       // Find pairs with same category and address (exact match)
       final pairs = <(LocalIssueReport, LocalIssueReport)>[];
@@ -232,7 +191,10 @@ class _DuplicatePairCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: () => _aggregate(context, primary, secondary),
                     icon: const Icon(Icons.link),
-                    label: const Text('Aggregate Reports'),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Aggregate Reports'),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -240,7 +202,10 @@ class _DuplicatePairCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: () => _markNotDuplicate(context),
                     icon: const Icon(Icons.close),
-                    label: const Text('Not a Duplicate'),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Not a Duplicate'),
+                    ),
                   ),
                 ),
               ],
@@ -363,26 +328,7 @@ class _ReportSummary extends StatelessWidget {
     );
   }
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Reported':
-        return Colors.amber;
-      case 'Verified':
-        return Colors.blue;
-      case 'Assigned':
-      case 'Accepted':
-      case 'In progress':
-        return Colors.blue;
-      case 'Submitted for verification':
-        return Colors.orange;
-      case 'Resolved':
-        return Colors.green;
-      case 'Rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
+  Color _statusColor(String status) => AppPalette.light.statusColor(status);
 }
 
 class _EmptyState extends StatelessWidget {
