@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/issue_report_draft.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_step_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'report_photo_screen.dart';
 
@@ -35,24 +36,20 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       appBar: AppBar(
         title: const Text('Issue Details'),
         actions: const [ThemeToggleButton()],
+        bottom: const ReportStepIndicator(currentStep: 2),
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
             const _Step('STEP 2 OF 5', 'Tell us what happened'),
-            const SizedBox(height: 8),
-            Text(
-              'Give us a few details so the right team can help.',
-              style: TextStyle(color: colors.textSecondary, fontSize: 14),
-            ),
             const SizedBox(height: 22),
             const _Label('Issue category'),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: colors.border),
               ),
               child: Row(
@@ -86,7 +83,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             ),
             const SizedBox(height: 24),
             SizedBox(
-              height: 50,
+              height: 54,
               child: ElevatedButton(
                 onPressed: () {
                   if (desc.text.trim().length < 10) {
@@ -175,6 +172,6 @@ ButtonStyle _btn(BuildContext context) {
   return ElevatedButton.styleFrom(
     backgroundColor: colors.primary,
     foregroundColor: colors.onPrimary,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
   );
 }

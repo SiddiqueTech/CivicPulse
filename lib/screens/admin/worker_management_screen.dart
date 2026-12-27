@@ -1,10 +1,11 @@
-
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../models/department.dart';
 import '../../models/worker.dart';
 import '../../services/firestore_service.dart';
+import '../../services/push_notification_service.dart';
 import '../../theme/app_palette.dart';
 
 /// Admin manages registered worker accounts.
@@ -12,25 +13,13 @@ class WorkerManagementScreen extends StatefulWidget {
   const WorkerManagementScreen({super.key});
 
   @override
-  State<WorkerManagementScreen> createState() =>
-      _WorkerManagementScreenState();
+  State<WorkerManagementScreen> createState() => _WorkerManagementScreenState();
 }
 
-class _WorkerManagementScreenState
-    extends State<WorkerManagementScreen> {
-  String selectedDept = 'All';
+class _WorkerManagementScreenState extends State<WorkerManagementScreen> {
+  String selectedDeptId = 'All';
 
   String? processingWorkerId;
-
-  static const departments = [
-    'All',
-    'Water',
-    'Electricity',
-    'Sanitation',
-    'Roads & Infrastructure',
-    'Gas',
-    'Public Safety',
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -38,127 +27,159 @@ class _WorkerManagementScreenState
     final adminUid = FirebaseAuth.instance.currentUser?.uid;
 
     return Scaffold(
-      appBar: canPop
-          ? AppBar(title: const Text('Worker Management'))
-          : null,
-      body: _workerBody(selectedDept, adminUid),
+      appBar: canPop ? AppBar(title: const Text('Worker Management')) : null,
+      body: _workerBody(selectedDeptId, adminUid),
     );
   }
 
   Widget _workerBody(String dept, String? adminUid) {
     if (adminUid == null) {
-      return const Center(
-        child: Text('Please login as an administrator.'),
-      );
+      return const Center(child: Text('Please login as an administrator.'));
     }
 
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirestoreService.instance.getWorkersStream(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
-        }
+    return StreamBuilder<DepartmentCatalog>(
+      stream: FirestoreService.instance.streamDepartmentCatalog(),
+      builder: (context, catalogSnapshot) {
+        final departments =
+            (catalogSnapshot.data ?? DepartmentCatalog.fallback).departments;
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirestoreService.instance.getWorkersStream(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-        if (snapshot.hasError) {
-          return _errorState(snapshot.error.toString());
-        }
+            if (snapshot.hasError) {
+              return _errorState(snapshot.error.toString());
+            }
 
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return _emptyState(dept);
-        }
+            if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+              return _emptyState(
+                dept == 'All'
+                    ? dept
+                    : departmentNameFor(dept, departments: departments),
+              );
+            }
 
-        final workers = snapshot.data!.docs.map((doc) {
-          final data = doc.data() as Map<String, dynamic>;
+            final workers = snapshot.data!.docs.map((doc) {
+              final data = doc.data() as Map<String, dynamic>;
 
-          final workerApproved = data['workerApproved'] == true;
-          final statusValue =
-          (data['status'] ?? '').toString().toLowerCase();
+              final workerApproved = data['workerApproved'] == true;
+              final statusValue = (data['status'] ?? '')
+                  .toString()
+                  .toLowerCase();
 
-          String workerStatus;
+              String workerStatus;
 
-          if (statusValue == 'rejected') {
-            workerStatus = 'rejected';
-          } else if (workerApproved ||
-              statusValue == 'active' ||
-              statusValue == 'approved') {
-            workerStatus = 'approved';
-          } else {
-            workerStatus = 'pending';
-          }
+              if (statusValue == 'rejected') {
+                workerStatus = 'rejected';
+              } else if (workerApproved ||
+                  statusValue == 'active' ||
+                  statusValue == 'approved') {
+                workerStatus = 'approved';
+              } else {
+                workerStatus = 'pending';
+              }
 
-          return Worker(
-            id: (data['uid'] ?? doc.id).toString(),
-            name: (data['name'] ?? 'Unknown').toString(),
-            email: (data['email'] ?? '').toString(),
-            department: (
-                data['departmentName'] ??
-                    data['department'] ??
-                    data['departmentId'] ??
-                    'Unknown'
-            ).toString(),
-            status: workerStatus,
-            phone: data['phone']?.toString(),
-            assignedTaskCount:
-            _toInt(data['assignedTaskCount']),
-            completedTaskCount:
-            _toInt(data['completedTaskCount']),
-          );
-        }).toList();
+              return Worker(
+                id: (data['uid'] ?? doc.id).toString(),
+                name: (data['name'] ?? 'Unknown').toString(),
+                email: (data['email'] ?? '').toString(),
+                department: departmentNameFor(
+                  workerDepartmentId(data, departments: departments),
+                  departments: departments,
+                ).ifEmpty('Unknown'),
+                status: workerStatus,
+                phone: data['phone']?.toString(),
+                assignedTaskCount: _toInt(data['assignedTaskCount']),
+                completedTaskCount: _toInt(data['completedTaskCount']),
+              );
+            }).toList();
 
-        final filteredWorkers = dept == 'All'
-            ? workers
-            : workers
-            .where((worker) =>
-            _matchesDepartment(worker.department, dept))
-            .toList();
+            final filteredWorkers = dept == 'All'
+                ? workers
+                : workers
+                      .where(
+                        (worker) =>
+                            canonicalDepartmentId(
+                              worker.department,
+                              departments: departments,
+                            ) ==
+                            dept,
+                      )
+                      .toList();
 
-        if (filteredWorkers.isEmpty) {
-          return _emptyState(dept);
-        }
+            if (filteredWorkers.isEmpty) {
+              return _emptyState(
+                dept == 'All'
+                    ? dept
+                    : departmentNameFor(dept, departments: departments),
+              );
+            }
 
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Registered Workers',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: context.palette.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Registered Workers',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: context.palette.primary,
+                  ),
+                ),
+                const SizedBox(height: 12),
 
-            _buildDepartmentFilter(),
+                _buildDepartmentFilter(departments),
 
-            const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-            ..._buildWorkerCards(filteredWorkers),
-          ],
+                ..._buildWorkerCards(filteredWorkers),
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildDepartmentFilter() {
+  Widget _buildDepartmentFilter(List<CivicDepartment> departments) {
+    final options = <({String id, String name})>[
+      (id: 'All', name: 'All'),
+      ...departments.map((d) => (id: d.id, name: d.name)),
+      if (selectedDeptId != 'All' &&
+          !departments.any((d) => d.id == selectedDeptId))
+        (
+          id: selectedDeptId,
+          name: departmentNameFor(selectedDeptId, departments: departments),
+        ),
+    ];
     return DropdownButtonFormField<String>(
-      value: selectedDept,
+      key: ValueKey(
+        'worker-dept-$selectedDeptId-${options.map((o) => o.id).join(',')}',
+      ),
+      initialValue: selectedDeptId,
+      isExpanded: true,
       decoration: const InputDecoration(
         labelText: 'Filter by Department',
         border: OutlineInputBorder(),
       ),
-      items: departments.map((department) {
-        return DropdownMenuItem<String>(
-          value: department,
-          child: Text(department),
-        );
-      }).toList(),
+      items: options
+          .map(
+            (option) => DropdownMenuItem<String>(
+              value: option.id,
+              child: Text(
+                option.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          )
+          .toList(),
       onChanged: (value) {
         if (value != null) {
           setState(() {
-            selectedDept = value;
+            selectedDeptId = value;
           });
         }
       },
@@ -166,9 +187,7 @@ class _WorkerManagementScreenState
   }
 
   List<Widget> _buildWorkerCards(List<Worker> workers) {
-    return workers
-        .map((worker) => _workerCard(context, worker))
-        .toList();
+    return workers.map((worker) => _workerCard(context, worker)).toList();
   }
 
   Widget _workerCard(BuildContext context, Worker worker) {
@@ -197,37 +216,30 @@ class _WorkerManagementScreenState
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
-                backgroundColor:
-                context.palette.primary.withValues(alpha: 0.12),
-                child: Icon(
-                  Icons.person,
-                  color: context.palette.primary,
+                backgroundColor: context.palette.primary.withValues(
+                  alpha: 0.12,
                 ),
+                child: Icon(Icons.person, color: context.palette.primary),
               ),
               title: Text(
                 worker.name,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 5),
                 child: Text(
                   '${worker.email}\n'
-                      '${worker.department}\n'
-                      'Assigned Tasks: ${worker.assignedTaskCount}  •  '
-                      'Completed: ${worker.completedTaskCount}',
+                  '${worker.department}\n'
+                  'Assigned Tasks: ${worker.assignedTaskCount}  •  '
+                  'Completed: ${worker.completedTaskCount}',
                 ),
               ),
               isThreeLine: true,
               trailing: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: statusColor),
                 ),
                 child: Text(
@@ -255,10 +267,8 @@ class _WorkerManagementScreenState
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _updateWorkerStatus(
-                        worker,
-                        approve: false,
-                      ),
+                      onPressed: () =>
+                          _updateWorkerStatus(worker, approve: false),
                       icon: const Icon(Icons.close),
                       label: const Text('Reject'),
                       style: OutlinedButton.styleFrom(
@@ -269,10 +279,8 @@ class _WorkerManagementScreenState
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => _updateWorkerStatus(
-                        worker,
-                        approve: true,
-                      ),
+                      onPressed: () =>
+                          _updateWorkerStatus(worker, approve: true),
                       icon: const Icon(Icons.check),
                       label: const Text('Approve'),
                     ),
@@ -280,32 +288,24 @@ class _WorkerManagementScreenState
                 ],
               )
             else if (worker.status == 'approved')
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _updateWorkerStatus(
-                      worker,
-                      approve: false,
-                    ),
-                    icon: const Icon(Icons.block),
-                    label: const Text('Deactivate Worker'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red,
-                    ),
-                  ),
-                )
-              else
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _updateWorkerStatus(
-                      worker,
-                      approve: true,
-                    ),
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Approve Worker'),
-                  ),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _updateWorkerStatus(worker, approve: false),
+                  icon: const Icon(Icons.block),
+                  label: const Text('Deactivate Worker'),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
                 ),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _updateWorkerStatus(worker, approve: true),
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Approve Worker'),
+                ),
+              ),
           ],
         ),
       ),
@@ -313,18 +313,16 @@ class _WorkerManagementScreenState
   }
 
   Future<void> _updateWorkerStatus(
-      Worker worker, {
-        required bool approve,
-      }) async {
+    Worker worker, {
+    required bool approve,
+  }) async {
     final action = approve ? 'approve' : 'reject';
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: Text(
-            approve ? 'Approve Worker?' : 'Reject Worker?',
-          ),
+          title: Text(approve ? 'Approve Worker?' : 'Reject Worker?'),
           content: Text(
             approve
                 ? 'Do you want to approve ${worker.name}?'
@@ -332,16 +330,12 @@ class _WorkerManagementScreenState
           ),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
-              child: Text(
-                approve ? 'Approve' : 'Reject',
-              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(approve ? 'Approve' : 'Reject'),
             ),
           ],
         );
@@ -365,12 +359,25 @@ class _WorkerManagementScreenState
           .collection('users')
           .doc(worker.id)
           .update({
-        'workerApproved': approve,
-        'status': approve ? 'Active' : 'Rejected',
-        'isActive': approve,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'updatedBy': admin.uid,
-      });
+            'workerApproved': approve,
+            'status': approve ? 'Active' : 'Rejected',
+            'isActive': approve,
+            'updatedAt': FieldValue.serverTimestamp(),
+            'updatedBy': admin.uid,
+          });
+
+      // Tell the worker by push + in-app (best effort; approval already
+      // saved). The notification server verifies this account really
+      // is in the approved/rejected state and creates the in-app
+      // record itself, so there is exactly one of each.
+      try {
+        await PushNotificationService.instance.notifyEvent(
+          event: approve ? 'worker_approved' : 'worker_rejected',
+          workerUid: worker.id,
+        );
+      } catch (_) {
+        // Notification failure must not undo the approval decision.
+      }
 
       if (!mounted) return;
 
@@ -381,8 +388,7 @@ class _WorkerManagementScreenState
                 ? '${worker.name} approved successfully.'
                 : '${worker.name} rejected successfully.',
           ),
-          backgroundColor:
-          approve ? Colors.green : Colors.orange,
+          backgroundColor: approve ? Colors.green : Colors.orange,
         ),
       );
     } on FirebaseException catch (e) {
@@ -390,9 +396,7 @@ class _WorkerManagementScreenState
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Firestore error: ${e.message ?? e.code}',
-          ),
+          content: Text('Firestore error: ${e.message ?? e.code}'),
           backgroundColor: Colors.red,
         ),
       );
@@ -414,52 +418,6 @@ class _WorkerManagementScreenState
     }
   }
 
-  bool _matchesDepartment(
-      String workerDepartment,
-      String selectedDepartment,
-      ) {
-    final worker = _normalize(workerDepartment);
-    final selected = _normalize(selectedDepartment);
-
-    if (worker == selected) return true;
-
-    if (selected == 'water') {
-      return worker.contains('water');
-    }
-
-    if (selected == 'electricity') {
-      return worker.contains('electric');
-    }
-
-    if (selected == 'sanitation') {
-      return worker.contains('sanitation');
-    }
-
-    if (selected == 'roads infrastructure') {
-      return worker.contains('road');
-    }
-
-    if (selected == 'gas') {
-      return worker.contains('gas');
-    }
-
-    if (selected == 'public safety') {
-      return worker.contains('public safety');
-    }
-
-    return false;
-  }
-
-  String _normalize(String value) {
-    return value
-        .toLowerCase()
-        .replaceAll('&', ' ')
-        .replaceAll('_', ' ')
-        .replaceAll('-', ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
   int _toInt(dynamic value) {
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '') ?? 0;
@@ -469,8 +427,7 @@ class _WorkerManagementScreenState
     return input
         .split(' ')
         .where((word) => word.isNotEmpty)
-        .map((word) =>
-    word[0].toUpperCase() + word.substring(1))
+        .map((word) => word[0].toUpperCase() + word.substring(1))
         .join(' ');
   }
 
@@ -481,24 +438,14 @@ class _WorkerManagementScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline,
-              size: 55,
-              color: Colors.red,
-            ),
+            const Icon(Icons.error_outline, size: 55, color: Colors.red),
             const SizedBox(height: 12),
             const Text(
               'Unable to load workers',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            Text(
-              error,
-              textAlign: TextAlign.center,
-            ),
+            Text(error, textAlign: TextAlign.center),
           ],
         ),
       ),
@@ -513,9 +460,7 @@ class _WorkerManagementScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              dept == 'All'
-                  ? Icons.person_outline
-                  : Icons.person_off_outlined,
+              dept == 'All' ? Icons.person_outline : Icons.person_off_outlined,
               size: 64,
               color: context.palette.textMuted,
             ),
@@ -530,19 +475,13 @@ class _WorkerManagementScreenState
                 color: context.palette.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              dept == 'All'
-                  ? 'No worker registrations found in the system.'
-                  : 'No workers found in the $dept department.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.palette.textSecondary,
-              ),
-            ),
           ],
         ),
       ),
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }

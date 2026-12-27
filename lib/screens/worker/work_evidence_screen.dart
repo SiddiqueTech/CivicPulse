@@ -9,15 +9,13 @@ import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../shared/dashboard_return.dart';
 
 /// Worker submits completion evidence (before/after photos) for a task.
 class WorkEvidenceScreen extends StatefulWidget {
   final LocalIssueReport report;
 
-  const WorkEvidenceScreen({
-    super.key,
-    required this.report,
-  });
+  const WorkEvidenceScreen({super.key, required this.report});
 
   @override
   State<WorkEvidenceScreen> createState() => _WorkEvidenceScreenState();
@@ -49,8 +47,12 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
                 leading: const Icon(Icons.photo_library),
                 title: const Text('Pick from Gallery'),
                 onTap: () async {
-                  final img =
-                      await _picker.pickImage(source: ImageSource.gallery);
+                  final img = await _picker.pickImage(
+                    source: ImageSource.gallery,
+                    maxWidth: 1280,
+                    maxHeight: 1280,
+                    imageQuality: 70,
+                  );
                   if (mounted) Navigator.pop(context, img);
                 },
               ),
@@ -58,8 +60,12 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
                 leading: const Icon(Icons.camera_alt),
                 title: const Text('Take Photo with Camera'),
                 onTap: () async {
-                  final img =
-                      await _picker.pickImage(source: ImageSource.camera);
+                  final img = await _picker.pickImage(
+                    source: ImageSource.camera,
+                    maxWidth: 1280,
+                    maxHeight: 1280,
+                    imageQuality: 70,
+                  );
                   if (mounted) Navigator.pop(context, img);
                 },
               ),
@@ -83,9 +89,9 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not select image: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not select image: $e')));
     }
   }
 
@@ -95,13 +101,16 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
     final currentStatus = widget.report.status;
 
-    final canSubmit = profile.isWorker &&
+    final canSubmit =
+        profile.isWorker &&
         (widget.report.assignedTo == currentUid ||
             widget.report.assignedTo == profile.name ||
             widget.report.assignedWorkerName == profile.name);
 
     final canEvidence =
-        currentStatus == 'Accepted' || currentStatus == 'In progress' || currentStatus == 'Assigned';
+        currentStatus == 'Accepted' ||
+        currentStatus == 'In progress' ||
+        currentStatus == 'Assigned';
 
     String? errorMessage;
 
@@ -144,19 +153,6 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
       evidenceChildren.add(const SizedBox(height: 12));
 
       evidenceChildren.add(
-        const Text(
-          'Completion Evidence (Stored locally on device)',
-          style: TextStyle(
-            fontSize: 12,
-            color: Colors.grey,
-            fontStyle: FontStyle.italic,
-          ),
-        ),
-      );
-
-      evidenceChildren.add(const SizedBox(height: 8));
-
-      evidenceChildren.add(
         _buildPhotoOptionUi(
           context,
           'Add Before Photo',
@@ -183,7 +179,7 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
       evidenceChildren.add(
         SizedBox(
           width: double.infinity,
-          height: 50,
+          height: 54,
           child: ElevatedButton.icon(
             onPressed: _submitting ? null : () => _submitEvidence(context),
             icon: _submitting
@@ -246,9 +242,7 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Assigned to: ${widget.report.assignedWorkerName ?? 'Unassigned'}',
-                  style: const TextStyle(
-                    color: Color(0xFF9E9D24),
-                  ),
+                  style: const TextStyle(color: Color(0xFF9E9D24)),
                 ),
                 const Divider(height: 32),
 
@@ -295,10 +289,7 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  color: hasPhoto ? Colors.green : Colors.grey,
-                ),
+                Icon(icon, color: hasPhoto ? Colors.green : Colors.grey),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -310,15 +301,9 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
                   ),
                 ),
                 if (hasPhoto)
-                  const Icon(
-                    Icons.check_circle,
-                    color: Colors.green,
-                  )
+                  const Icon(Icons.check_circle, color: Colors.green)
                 else
-                  const Icon(
-                    Icons.add_a_photo_outlined,
-                    color: Colors.grey,
-                  ),
+                  const Icon(Icons.add_a_photo_outlined, color: Colors.grey),
               ],
             ),
           ),
@@ -327,40 +312,34 @@ class _WorkEvidenceScreenState extends State<WorkEvidenceScreen> {
     );
   }
 
-  void _submitEvidence(BuildContext context) async {
+  Future<void> _submitEvidence(BuildContext context) async {
+    if (_submitting) return;
     setState(() => _submitting = true);
-
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final note = _noteController.text.trim();
-
-    final res = await FirestoreService.instance.updateReportStatus(
-      reportId: widget.report.id,
-      newStatus: 'Submitted for verification',
-      changedByUid: currentUid,
-      changedByName: profile.name,
-      note: note.isNotEmpty ? note : 'Completion evidence submitted by worker',
-    );
-
-    if (!mounted) return;
-
-    setState(() => _submitting = false);
-
-    if (res != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Completion evidence recorded and submitted for verification.',
-          ),
-        ),
+    try {
+      await FirestoreService.instance.updateReportStatus(
+        reportId: widget.report.id,
+        newStatus: 'Submitted for verification',
+        changedByUid: currentUid,
+        changedByName: profile.name,
+        note: note.isNotEmpty
+            ? note
+            : 'Completion evidence submitted by worker',
       );
-      Navigator.pop(context);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not submit evidence. Please try again.'),
-        ),
+      if (!mounted) return;
+      returnToDashboard(
+        context,
+        message: 'Completion evidence recorded and submitted for verification.',
       );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 }

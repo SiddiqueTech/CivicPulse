@@ -161,8 +161,8 @@ void main() {
 
         expect(stats.reportedCount, 3);
         expect(stats.submittedForVerificationCount, 1);
-        expect(stats.submittedOrPendingCount, 4);
-        expect(stats.activeInProgressCount, 4);
+        expect(stats.submittedOrPendingCount, 7);
+        expect(stats.activeInProgressCount, 1);
         expect(stats.resolvedCount, 2);
         expect(stats.rejectedCount, 1);
         expect(stats.totalReports, 11);

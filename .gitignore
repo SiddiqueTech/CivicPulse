@@ -55,3 +55,9 @@ app.*.map.json
 *.js_
 *.js.deps
 *.js.map
+
+# Local analysis and temporary outputs
+/*.txt
+/temp_analyze.bat
+!/.env.example
+!**/.env.example

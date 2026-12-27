@@ -1,21 +1,25 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/profile_photo.dart';
+import '../../models/department.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/department_dropdown.dart';
 import '../../widgets/primary_button.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/profile_photo_picker.dart';
 import '../../widgets/theme_toggle_button.dart';
 
 /// Screen displayed to first-time Google or Facebook users to complete their profile
 /// (Full Name, Phone Number, Role selection: Citizen or Worker, Department if Worker).
 class CompleteSocialProfileScreen extends StatefulWidget {
-  const CompleteSocialProfileScreen({
-    super.key,
-    required this.user,
-  });
+  const CompleteSocialProfileScreen({super.key, required this.user});
 
   final User user;
 
@@ -31,28 +35,18 @@ class _CompleteSocialProfileScreenState
   late final TextEditingController phoneController;
 
   String selectedRole = 'Citizen';
-  String? selectedDepartment;
+  CivicDepartment? selectedDepartment;
   bool _isSubmitting = false;
 
-  static const departments = <String>[
-    'Water',
-    'Electricity',
-    'Sanitation',
-    'Roads & Infrastructure',
-    'Gas',
-    'Public Safety',
-  ];
+  /// Own photo picked here; wins over the provider photo URL.
+  Uint8List? _photoBytes;
 
   @override
   void initState() {
     super.initState();
-    nameController = TextEditingController(
-      text: widget.user.displayName ?? '',
-    );
+    nameController = TextEditingController(text: widget.user.displayName ?? '');
     // For Facebook sign-ins, email may be unavailable; allow user to edit
-    emailController = TextEditingController(
-      text: widget.user.email ?? '',
-    );
+    emailController = TextEditingController(text: widget.user.email ?? '');
     phoneController = TextEditingController(
       text: widget.user.phoneNumber ?? '',
     );
@@ -67,14 +61,21 @@ class _CompleteSocialProfileScreenState
   }
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   bool _isValidEmail(String email) {
     final regex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
     return regex.hasMatch(email);
+  }
+
+  Future<void> _pickPhoto() async {
+    final result = await showProfilePhotoOptions(
+      context,
+      hasPhoto: _photoBytes != null,
+    );
+    if (result == null || !mounted) return;
+    setState(() => _photoBytes = result.removed ? null : result.bytes);
   }
 
   Future<void> _handleCompleteProfile() async {
@@ -104,8 +105,7 @@ class _CompleteSocialProfileScreenState
       return;
     }
 
-    if (selectedRole == 'Worker' &&
-        (selectedDepartment == null || selectedDepartment!.isEmpty)) {
+    if (selectedRole == 'Worker' && selectedDepartment == null) {
       _showMessage('Please select your department.');
       return;
     }
@@ -121,11 +121,18 @@ class _CompleteSocialProfileScreenState
         email: email,
         role: selectedRole,
         phone: phone,
-        department: selectedRole == 'Worker' ? selectedDepartment : null,
-        departmentName: selectedRole == 'Worker' ? selectedDepartment : null,
+        department: selectedRole == 'Worker' ? selectedDepartment?.name : null,
+        departmentId: selectedRole == 'Worker' ? selectedDepartment?.id : null,
+        departmentName: selectedRole == 'Worker'
+            ? selectedDepartment?.name
+            : null,
         workerApproved: selectedRole == 'Worker' ? false : null,
         emailVerified: widget.user.emailVerified,
         status: selectedRole == 'Worker' ? 'Pending' : 'Active',
+        // Provider photo is kept as the fallback; a photo picked here
+        // is stored as base64 and wins in the UI.
+        profileImageUrl: widget.user.photoURL,
+        profileImageBase64: encodeProfilePhoto(_photoBytes),
       );
 
       UserProfileStore.instance.updateProfile(
@@ -134,11 +141,17 @@ class _CompleteSocialProfileScreenState
         email: email,
         phone: phone,
         role: selectedRole,
-        department: selectedRole == 'Worker' ? selectedDepartment : null,
+        department: selectedRole == 'Worker' ? selectedDepartment?.name : null,
+        departmentId: selectedRole == 'Worker' ? selectedDepartment?.id : null,
         workerApproved: selectedRole == 'Worker' ? false : null,
         hasProfile: true,
         emailVerified: widget.user.emailVerified,
         status: selectedRole == 'Worker' ? 'Pending' : 'Active',
+        imageBytes: _photoBytes,
+        clearImage: _photoBytes == null,
+        profileImageUrl: widget.user.photoURL,
+        clearProfileImageUrl:
+            widget.user.photoURL == null || widget.user.photoURL!.isEmpty,
       );
 
       if (!mounted) return;
@@ -182,15 +195,34 @@ class _CompleteSocialProfileScreenState
                 color: colors.primary,
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Specify your details and role to continue to CivicPulse',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: colors.textSecondary,
+            const SizedBox(height: 20),
+            Center(
+              child: Column(
+                children: [
+                  GestureDetector(
+                    onTap: _isSubmitting ? null : _pickPhoto,
+                    child: ProfileAvatar(
+                      name: nameController.text.trim(),
+                      role: selectedRole,
+                      imageBytes: _photoBytes,
+                      imageUrl: widget.user.photoURL,
+                      radius: 40,
+                      backgroundColor: colors.primaryContainer,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _isSubmitting ? null : _pickPhoto,
+                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                    label: Text(
+                      _photoBytes == null
+                          ? 'Add your own photo'
+                          : 'Change profile photo',
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 10),
             Text(
               'I am joining as',
               style: textTheme.titleSmall?.copyWith(
@@ -204,7 +236,7 @@ class _CompleteSocialProfileScreenState
                 Expanded(
                   child: _RoleOption(
                     title: 'Citizen',
-                    subtitle: 'Report local issues',
+                    subtitle: 'Report civic issues',
                     icon: Icons.person_outline_rounded,
                     selected: selectedRole == 'Citizen',
                     onTap: () => setState(() {
@@ -237,22 +269,13 @@ class _CompleteSocialProfileScreenState
                 ),
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: selectedDepartment,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  hintText: 'Choose your department',
-                  prefixIcon: Icon(Icons.apartment_outlined),
-                ),
-                items: departments.map((department) {
-                  return DropdownMenuItem<String>(
-                    value: department,
-                    child: Text(department),
-                  );
-                }).toList(),
-                onChanged: (value) {
+              DepartmentDropdown(
+                selectedDepartmentId: selectedDepartment?.id,
+                selectedDepartmentName: selectedDepartment?.name,
+                enabled: !_isSubmitting,
+                onChanged: (department) {
                   setState(() {
-                    selectedDepartment = value;
+                    selectedDepartment = department;
                   });
                 },
               ),
@@ -276,7 +299,8 @@ class _CompleteSocialProfileScreenState
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              readOnly: widget.user.email != null && widget.user.email!.isNotEmpty,
+              readOnly:
+                  widget.user.email != null && widget.user.email!.isNotEmpty,
               decoration: const InputDecoration(
                 hintText: 'Enter your email address',
                 prefixIcon: Icon(Icons.email_outlined),
@@ -318,9 +342,9 @@ class _FieldLabel extends StatelessWidget {
     return Text(
       text,
       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: colors.textPrimary,
-          ),
+        fontWeight: FontWeight.w700,
+        color: colors.textPrimary,
+      ),
     );
   }
 }
@@ -346,16 +370,13 @@ class _RoleOption extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 14,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
           color: selected ? colors.primaryContainer : colors.surface,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? colors.primary : colors.borderStrong,
             width: selected ? 1.6 : 1,
@@ -364,11 +385,7 @@ class _RoleOption extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              icon,
-              color: colors.primary,
-              size: 25,
-            ),
+            Icon(icon, color: colors.primary, size: 25),
             const SizedBox(height: 8),
             Text(
               title,
@@ -380,10 +397,7 @@ class _RoleOption extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               subtitle,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: colors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
             ),
             const SizedBox(height: 7),
             Align(

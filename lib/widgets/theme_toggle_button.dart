@@ -10,7 +10,7 @@ import '../theme/theme_controller.dart';
 /// app bar of every screen, so there is never a separate Light button and Dark
 /// button (and no theme-selection screen or dialog).
 class ThemeToggleButton extends StatelessWidget {
-  /// Set when the button sits on the fixed deep-teal splash cover.
+  /// Set when the button sits on the fixed royal-blue splash cover.
   final bool onBrand;
 
   const ThemeToggleButton({super.key, this.onBrand = false});

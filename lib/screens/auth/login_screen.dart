@@ -82,7 +82,9 @@ class _LoginScreenState extends State<LoginScreen> {
       _message(_authErrorMessage(e));
     } on Exception {
       if (!mounted) return;
-      _message('Something went wrong. Please check your connection and try again.');
+      _message(
+        'Something went wrong. Please check your connection and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -147,7 +149,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _message(SocialAuthService.instance.mapAuthErrorMessage(e));
     } catch (e) {
       if (!mounted) return;
-      _message('Facebook login failed. Please check your connection and try again.');
+      final detail = e.toString().replaceFirst('Exception: ', '').trim();
+      _message(
+        detail.isNotEmpty
+            ? detail
+            : 'Facebook login failed. Please check your connection and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -186,9 +193,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Message helper.
   void _message(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
@@ -217,14 +222,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: colors.primary,
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Sign in to continue to CivicPulse',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
             const SizedBox(height: 20),
             Text(
               'Email address',
@@ -241,6 +238,7 @@ class _LoginScreenState extends State<LoginScreen> {
               autofillHints: const [AutofillHints.email],
               decoration: const InputDecoration(
                 hintText: 'Enter your email',
+                hintMaxLines: 1,
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
@@ -260,14 +258,12 @@ class _LoginScreenState extends State<LoginScreen> {
               autofillHints: const [AutofillHints.password],
               decoration: InputDecoration(
                 hintText: 'Enter your password',
+                hintMaxLines: 1,
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  tooltip:
-                      hidePassword ? 'Show password' : 'Hide password',
+                  tooltip: hidePassword ? 'Show password' : 'Hide password',
                   icon: Icon(
-                    hidePassword
-                        ? Icons.visibility_off
-                        : Icons.visibility,
+                    hidePassword ? Icons.visibility_off : Icons.visibility,
                   ),
                   onPressed: () => setState(() => hidePassword = !hidePassword),
                 ),
@@ -287,7 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(48, 44),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: Text(
@@ -309,12 +305,16 @@ class _LoginScreenState extends State<LoginScreen> {
             Row(
               children: [
                 const Expanded(child: Divider()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    'or continue with',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      'or continue with',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -329,7 +329,7 @@ class _LoginScreenState extends State<LoginScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.textPrimary,
                 side: BorderSide(color: colors.borderStrong),
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
               ),
             ),
             const SizedBox(height: 10),
@@ -340,7 +340,7 @@ class _LoginScreenState extends State<LoginScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.textPrimary,
                 side: BorderSide(color: colors.borderStrong),
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
               ),
             ),
             const SizedBox(height: 20),
@@ -358,9 +358,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   TextButton(
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => const SignupScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => const SignupScreen()),
                     ),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 4),

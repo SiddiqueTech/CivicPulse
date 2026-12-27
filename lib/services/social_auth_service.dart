@@ -8,6 +8,14 @@ import 'auth_service.dart';
 import 'firestore_service.dart';
 import '../screens/auth/complete_social_profile_screen.dart';
 
+/// True only when a real (numeric) Facebook App ID has been pasted into
+/// android/app/src/main/res/values/strings.xml. Placeholder values such as
+/// REPLACE_WITH_FACEBOOK_APP_ID return false.
+bool isFacebookAppIdConfigured(String? appId) {
+  final value = (appId ?? '').trim();
+  return value.isNotEmpty && RegExp(r'^\d+$').hasMatch(value);
+}
+
 /// Dedicated service for Google Sign-In and Facebook Login authentication.
 class SocialAuthService {
   SocialAuthService._internal();
@@ -59,7 +67,9 @@ class SocialAuthService {
         return null;
       }
       if (e.code == 'network_error') {
-        throw Exception('Network error during Google Sign-In. Please check your internet connection.');
+        throw Exception(
+          'Network error during Google Sign-In. Please check your internet connection.',
+        );
       }
       throw Exception(
         'Google Sign-In failed (${e.code}). ${e.message ?? 'Please try again.'}',
@@ -81,6 +91,21 @@ class SocialAuthService {
     }
     _isLoggingIn = true;
     try {
+      // Fail friendly (not crash) while strings.xml still has placeholders.
+      String? configuredAppId;
+      try {
+        configuredAppId = await const MethodChannel(
+          'civic_pulse/facebook_config',
+        ).invokeMethod<String>('getFacebookAppId');
+      } catch (_) {
+        configuredAppId = null;
+      }
+      if (!isFacebookAppIdConfigured(configuredAppId)) {
+        throw Exception(
+          'Facebook login is not configured yet. Please use email or Google for now.',
+        );
+      }
+
       final LoginResult result = await FacebookAuth.instance.login(
         permissions: ['email', 'public_profile'],
       );
@@ -91,7 +116,15 @@ class SocialAuthService {
       }
 
       if (result.status == LoginStatus.failed) {
-        throw Exception(result.message ?? 'Facebook login failed.');
+        final detail = (result.message ?? '').toLowerCase();
+        if (detail.contains('network') || detail.contains('connection')) {
+          throw Exception(
+            'Network error during Facebook login. Please check your internet connection.',
+          );
+        }
+        throw Exception(
+          'Facebook login could not be completed. Please try again.',
+        );
       }
 
       final AccessToken? accessToken = result.accessToken;
@@ -102,8 +135,9 @@ class SocialAuthService {
       // Email availability check is handled in the CompleteSocialProfileScreen
       // where Facebook sign-ins with missing email will allow user input.
 
-      final OAuthCredential credential =
-          FacebookAuthProvider.credential(accessToken.tokenString);
+      final OAuthCredential credential = FacebookAuthProvider.credential(
+        accessToken.tokenString,
+      );
 
       return await _auth.signInWithCredential(credential);
     } on FirebaseAuthException {
@@ -126,8 +160,7 @@ class SocialAuthService {
     final uid = user.uid;
 
     try {
-      final profileMap =
-          await FirestoreService.instance.getUserProfile(uid);
+      final profileMap = await FirestoreService.instance.getUserProfile(uid);
 
       if (!context.mounted) return;
 
@@ -168,9 +201,9 @@ class SocialAuthService {
 
   /// Show a snack bar error message.
   void _showErrorMessage(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Sign out social provider sessions (Google & Facebook).
@@ -197,7 +230,7 @@ class SocialAuthService {
       case 'user-disabled':
         return 'This account has been disabled. Contact support.';
       case 'operation-not-allowed':
-        return 'Social sign-in is not enabled in Firebase Auth console.';
+        return 'This sign-in method is not enabled yet. Please use email or Google for now.';
       case 'network-request-failed':
         return 'Network error. Please check your internet connection.';
       default:

@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../models/issue_report_draft.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_step_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'report_location_screen.dart';
 
@@ -18,7 +19,12 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
   final ImagePicker _picker = ImagePicker();
 
   Future<void> _pickFromGallery() async {
-    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+    final XFile? image = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 70,
+    );
     if (image == null) return;
     final bytes = await image.readAsBytes();
     if (!mounted) return;
@@ -30,7 +36,12 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
 
   Future<void> _pickFromCamera() async {
     try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.camera);
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 70,
+      );
       if (image == null) return;
       final bytes = await image.readAsBytes();
       if (!mounted) return;
@@ -125,17 +136,13 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
       appBar: AppBar(
         title: const Text('Add a Photo'),
         actions: const [ThemeToggleButton()],
+        bottom: const ReportStepIndicator(currentStep: 3),
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
             const _Step('STEP 3 OF 5', 'A photo can help'),
-            const SizedBox(height: 8),
-            Text(
-              'Add a clear photo if you have one. This step is optional.',
-              style: TextStyle(color: colors.textSecondary, fontSize: 14),
-            ),
             const SizedBox(height: 24),
             GestureDetector(
               onTap: _showPhotoOptions,
@@ -191,14 +198,6 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
                               color: colors.textPrimary,
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'Gallery or Camera',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: colors.textSecondary,
-                            ),
-                          ),
                         ],
                       ),
               ),
@@ -232,7 +231,7 @@ class _ReportPhotoScreenState extends State<ReportPhotoScreen> {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 54,
               child: ElevatedButton(
                 onPressed: () => Navigator.push(
                   context,

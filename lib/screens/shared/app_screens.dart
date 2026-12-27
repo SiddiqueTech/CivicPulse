@@ -1,13 +1,11 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../services/demo_civic_store.dart';
+import '../../models/city_stats.dart';
 import '../../services/user_profile_store.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
@@ -15,6 +13,9 @@ import '../../theme/app_palette.dart';
 import '../auth/login_screen.dart';
 import '../citizen/edit_profile_screen.dart';
 import '../settings/settings_screen.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/profile_photo_picker.dart';
+import 'dashboard_return.dart';
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
@@ -30,18 +31,27 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: context.palette.primary),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                color: context.palette.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 40, color: context.palette.primary),
+            ),
             const SizedBox(height: 12),
             Text(
               title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
             Text(
@@ -89,9 +99,9 @@ class _InfoCard extends StatelessWidget {
             const SizedBox(height: 7),
             Text(
               title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 5),
             Text(
@@ -108,10 +118,7 @@ class _InfoCard extends StatelessWidget {
 }
 
 class _Faq extends StatelessWidget {
-  const _Faq({
-    required this.question,
-    required this.answer,
-  });
+  const _Faq({required this.question, required this.answer});
 
   final String question;
   final String answer;
@@ -182,50 +189,45 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         .getReportsByCitizen(user.uid)
         .listen(
           (snapshot) {
-        if (!mounted) return;
+            if (!mounted) return;
 
-        final reports = <LocalIssueReport>[];
+            final reports = <LocalIssueReport>[];
 
-        for (final doc in snapshot.docs) {
-          try {
-            reports.add(
-              LocalIssueReport.fromFirestore(
-                doc,
-                citizenId: user.uid,
-              ),
-            );
-          } catch (error, stackTrace) {
-            debugPrint(
-              'Skipping malformed report document ${doc.id}: $error',
-            );
+            for (final doc in snapshot.docs) {
+              try {
+                reports.add(
+                  LocalIssueReport.fromFirestore(doc, citizenId: user.uid),
+                );
+              } catch (error, stackTrace) {
+                debugPrint(
+                  'Skipping malformed report document ${doc.id}: $error',
+                );
+                debugPrint('$stackTrace');
+              }
+            }
+
+            reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+            if (!mounted) return;
+
+            setState(() {
+              _hasStreamError = false;
+              _isLoading = false;
+              _reports = reports;
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('My reports Firestore stream error: $error');
             debugPrint('$stackTrace');
-          }
-        }
 
-        reports.sort(
-              (a, b) => b.createdAt.compareTo(a.createdAt),
+            if (!mounted) return;
+
+            setState(() {
+              _hasStreamError = true;
+              _isLoading = false;
+            });
+          },
         );
-
-        if (!mounted) return;
-
-        setState(() {
-          _hasStreamError = false;
-          _isLoading = false;
-          _reports = reports;
-        });
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        debugPrint('My reports Firestore stream error: $error');
-        debugPrint('$stackTrace');
-
-        if (!mounted) return;
-
-        setState(() {
-          _hasStreamError = true;
-          _isLoading = false;
-        });
-      },
-    );
   }
 
   @override
@@ -251,26 +253,23 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _hasStreamError
           ? const _EmptyState(
-        icon: Icons.error_outline,
-        title: 'Unable to load reports',
-        detail:
-        'Please check your internet connection and try again.',
-      )
+              icon: Icons.error_outline,
+              title: 'Unable to load reports',
+              detail: 'Please check your internet connection and try again.',
+            )
           : _reports.isEmpty
           ? const _EmptyState(
-        icon: Icons.location_city_outlined,
-        title: 'No reports yet',
-        detail: 'Your submitted reports will show here.',
-      )
+              icon: Icons.location_city_outlined,
+              title: 'No reports yet',
+              detail: 'Your submitted reports will show here.',
+            )
           : ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _reports.length,
-        itemBuilder: (context, index) {
-          return _ReportTile(
-            report: _reports[index],
-          );
-        },
-      ),
+              padding: const EdgeInsets.all(16),
+              itemCount: _reports.length,
+              itemBuilder: (context, index) {
+                return _ReportTile(report: _reports[index]);
+              },
+            ),
     );
   }
 }
@@ -280,25 +279,66 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
 // ============================================================
 
 class IncidentHistoryScreen extends StatelessWidget {
-  const IncidentHistoryScreen({super.key});
+  const IncidentHistoryScreen({super.key, this.reportsStream});
+
+  /// Test seam; null in the app (live Firestore stream is used).
+  final Stream<List<LocalIssueReport>>? reportsStream;
 
   @override
   Widget build(BuildContext context) {
-    return const _ReportCollection(
+    return _ReportCollection(
       title: 'Incident History',
       resolvedOnly: true,
+      reportsStream: reportsStream,
     );
   }
+}
+
+/// Reports shown in Incident History: the citizen's own reports whose
+/// normalized status is Resolved (the status Admin verify writes).
+List<LocalIssueReport> filterIncidentHistory(
+  List<LocalIssueReport> reports, {
+  bool resolvedOnly = true,
+}) {
+  final filtered = reports
+      .where(
+        (r) =>
+            !resolvedOnly || CityStats.normalizeStatus(r.status) == 'Resolved',
+      )
+      .toList();
+  filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return filtered;
 }
 
 class _ReportCollection extends StatelessWidget {
   const _ReportCollection({
     required this.title,
     this.resolvedOnly = false,
+    this.reportsStream,
   });
 
   final String title;
   final bool resolvedOnly;
+  final Stream<List<LocalIssueReport>>? reportsStream;
+
+  Stream<List<LocalIssueReport>> _stream() {
+    if (reportsStream != null) return reportsStream!;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return Stream.value(const []);
+    return FirestoreService.instance.getReportsByCitizen(user.uid).map((
+      snapshot,
+    ) {
+      final reports = <LocalIssueReport>[];
+      for (final doc in snapshot.docs) {
+        try {
+          reports.add(LocalIssueReport.fromFirestore(doc, citizenId: user.uid));
+        } catch (error) {
+          debugPrint('Skipping malformed report document ${doc.id}: $error');
+        }
+      }
+      return reports;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -306,14 +346,24 @@ class _ReportCollection extends StatelessWidget {
 
     return Scaffold(
       appBar: canPop ? AppBar(title: Text(title)) : null,
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final reports = DemoCivicStore.instance.reports
-              .where(
-                (r) => !resolvedOnly || r.status == 'Resolved',
-          )
-              .toList();
+      body: StreamBuilder<List<LocalIssueReport>>(
+        stream: _stream(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return const _EmptyState(
+              icon: Icons.error_outline,
+              title: 'Unable to load history',
+              detail: 'Please check your internet connection and try again.',
+            );
+          }
+          final reports = filterIncidentHistory(
+            snapshot.data ?? const [],
+            resolvedOnly: resolvedOnly,
+          );
 
           if (reports.isEmpty) {
             return _EmptyState(
@@ -323,7 +373,7 @@ class _ReportCollection extends StatelessWidget {
                   : 'No reports yet',
               detail: resolvedOnly
                   ? 'Resolved reports will appear in your history.'
-                  : 'Reports you submit from this device will appear here.',
+                  : 'Reports you submit will appear here.',
             );
           }
 
@@ -346,23 +396,21 @@ class _ReportCollection extends StatelessWidget {
 // ============================================================
 
 class _ReportTile extends StatelessWidget {
-  const _ReportTile({
-    required this.report,
-  });
+  const _ReportTile({required this.report});
 
   final LocalIssueReport report;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return Card(
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: scheme.primaryContainer,
+          backgroundColor: context.palette
+              .statusColor(report.status)
+              .withValues(alpha: 0.15),
           child: Icon(
             Icons.report_outlined,
-            color: scheme.primary,
+            color: context.palette.statusColor(report.status),
           ),
         ),
         title: Text(
@@ -371,7 +419,9 @@ class _ReportTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          '${report.id} · ${report.category}\n${report.address}',
+          '${report.id} · ${report.category} · ${report.status}\n${report.address}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
         isThreeLine: true,
         trailing: const Icon(Icons.chevron_right),
@@ -393,72 +443,74 @@ class _ReportTile extends StatelessWidget {
 // ============================================================
 
 class ReportTrackingScreen extends StatelessWidget {
-  const ReportTrackingScreen({
-    super.key,
-    required this.report,
-  });
+  const ReportTrackingScreen({super.key, required this.report});
 
   final LocalIssueReport report;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Report Status'),
-      ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              _InfoCard(
-                label: report.id,
-                title: report.description,
-                detail: report.address,
+      appBar: AppBar(title: const Text('Report Status')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          _InfoCard(
+            label: report.id,
+            title: report.description,
+            detail: report.address,
+          ),
+          const SizedBox(height: 16),
+          _InfoCard(
+            label: 'CATEGORY',
+            title: report.category,
+            detail: 'Status: ${report.status}',
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Status timeline',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 10),
+          for (final step in const [
+            'Reported',
+            'Verified',
+            'Assigned',
+            'In progress',
+            'Submitted for verification',
+            'Resolved',
+          ])
+            ListTile(
+              dense: true,
+              leading: Icon(
+                step == report.status
+                    ? Icons.radio_button_checked
+                    : Icons.circle_outlined,
+                color: step == report.status
+                    ? context.palette.statusColor(step)
+                    : Theme.of(context).colorScheme.outline,
+                size: 22,
               ),
-              const SizedBox(height: 16),
-              _InfoCard(
-                label: 'CATEGORY',
-                title: report.category,
-                detail: 'Status: ${report.status}',
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Status timeline',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 10),
-              for (final step in const [
-                'Reported',
-                'Verified',
-                'Assigned',
-                'In progress',
-                'Submitted for verification',
-                'Resolved',
-              ])
-                ListTile(
-                  dense: true,
-                  leading: Icon(
-                    step == report.status
-                        ? Icons.radio_button_checked
-                        : Icons.circle_outlined,
-                    color: step == report.status
-                        ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).colorScheme.outline,
-                    size: 20,
-                  ),
-                  title: Text(step),
+              title: Text(
+                step,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: step == report.status
+                      ? FontWeight.w800
+                      : FontWeight.w500,
+                  color: step == report.status
+                      ? context.palette.statusColor(step)
+                      : null,
                 ),
-              if (report.completionNote != null)
-                _InfoCard(
-                  label: 'WORKER NOTE',
-                  title: report.completionNote!,
-                  detail: 'Waiting for admin verification',
-                ),
-            ],
-          );
-        },
+              ),
+            ),
+          if (report.completionNote != null)
+            _InfoCard(
+              label: 'WORKER NOTE',
+              title: report.completionNote!,
+              detail: 'Waiting for admin verification',
+            ),
+        ],
       ),
     );
   }
@@ -471,39 +523,190 @@ class ReportTrackingScreen extends StatelessWidget {
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
+  String _formatTime(dynamic value) {
+    DateTime? time;
+    if (value is Timestamp) time = value.toDate();
+    if (value is DateTime) time = value;
+    if (time == null) return '';
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${time.day}/${time.month}/${time.year}';
+  }
+
+  IconData _iconForType(String type) {
+    switch (type) {
+      case 'new_report':
+        return Icons.report_outlined;
+      case 'critical_alert':
+        return Icons.warning_amber_rounded;
+      case 'worker_assigned':
+        return Icons.assignment_ind_outlined;
+      case 'work_submitted':
+        return Icons.fact_check_outlined;
+      case 'task_declined':
+        return Icons.assignment_return_outlined;
+      case 'report_resolved':
+        return Icons.check_circle_outline;
+      case 'report_rejected':
+        return Icons.cancel_outlined;
+      case 'worker_approved':
+        return Icons.verified_outlined;
+      case 'worker_rejected':
+        return Icons.person_off_outlined;
+      case 'worker_registered':
+        return Icons.person_add_outlined;
+      case 'work_sent_back':
+        return Icons.assignment_return_outlined;
+      case 'report_submitted':
+        return Icons.check_circle_outline;
+      default:
+        return Icons.campaign_outlined;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
+        actions: [
+          if (uid != null)
+            IconButton(
+              tooltip: 'Mark all as read',
+              icon: const Icon(Icons.done_all),
+              onPressed: () async {
+                try {
+                  await FirestoreService.instance
+                      .markAllNotificationsAsRead(uid)
+                      .timeout(const Duration(seconds: 15));
+                } catch (error) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(FirestoreService.friendlyError(error)),
+                    ),
+                  );
+                }
+              },
+            ),
+        ],
       ),
-      body: AnimatedBuilder(
-        animation: DemoCivicStore.instance,
-        builder: (context, _) {
-          final reports = DemoCivicStore.instance.reports;
-
-          if (reports.isEmpty) {
-            return const _EmptyState(
+      body: uid == null
+          ? const _EmptyState(
               icon: Icons.notifications_none,
-              title: 'You’re all caught up',
-              detail: 'Updates for your reports will appear here.',
-            );
-          }
+              title: 'Sign in to see notifications',
+              detail: 'Your report updates will appear here after sign-in.',
+            )
+          : StreamBuilder<QuerySnapshot>(
+              stream: FirestoreService.instance.getNotifications(uid),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        FirestoreService.friendlyError(snapshot.error!),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+                final docs = [...(snapshot.data?.docs ?? const [])]
+                  ..sort((a, b) {
+                    DateTime timeOf(QueryDocumentSnapshot doc) {
+                      final value =
+                          (doc.data() as Map<String, dynamic>?)?['createdAt'];
+                      if (value is Timestamp) return value.toDate();
+                      if (value is DateTime) return value;
+                      return DateTime.fromMillisecondsSinceEpoch(0);
+                    }
 
-          return ListView.builder(
-            itemCount: reports.length,
-            itemBuilder: (context, i) {
-              return ListTile(
-                leading: const Icon(Icons.campaign_outlined),
-                title: Text('${reports[i].id} status updated'),
-                subtitle: Text(
-                  '${reports[i].category} · Status: ${reports[i].status}',
-                ),
-              );
-            },
-          );
-        },
-      ),
+                    return timeOf(b).compareTo(timeOf(a));
+                  });
+                if (docs.isEmpty) {
+                  return const _EmptyState(
+                    icon: Icons.notifications_none,
+                    title: 'You\u2019re all caught up',
+                    detail: 'Updates for your reports will appear here.',
+                  );
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: docs.length,
+                  itemBuilder: (context, i) {
+                    final data =
+                        docs[i].data() as Map<String, dynamic>? ?? const {};
+                    final title =
+                        (data['title'] as String?)?.trim().isNotEmpty == true
+                        ? data['title'] as String
+                        : 'Report update';
+                    final message = (data['message'] as String?) ?? '';
+                    final type = (data['type'] as String?) ?? '';
+                    final isRead = data['isRead'] == true;
+                    final colors = context.palette;
+                    return Card(
+                      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                      color: isRead ? null : colors.primaryContainer,
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: colors.primary.withValues(
+                            alpha: 0.15,
+                          ),
+                          child: Icon(
+                            _iconForType(type),
+                            color: colors.primary,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: isRead
+                                ? FontWeight.w600
+                                : FontWeight.w900,
+                          ),
+                        ),
+                        subtitle: Text(
+                          [
+                            if (message.isNotEmpty) message,
+                            _formatTime(data['createdAt']),
+                          ].where((part) => part.isNotEmpty).join(' · '),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: isRead
+                            ? null
+                            : Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: colors.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                        onTap: isRead
+                            ? null
+                            : () {
+                                FirestoreService.instance
+                                    .markNotificationAsRead(docs[i].id)
+                                    .catchError((Object _) {});
+                              },
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
     );
   }
 }
@@ -516,113 +719,14 @@ class CitizenProfileScreen extends StatefulWidget {
   const CitizenProfileScreen({super.key});
 
   @override
-  State<CitizenProfileScreen> createState() =>
-      _CitizenProfileScreenState();
+  State<CitizenProfileScreen> createState() => _CitizenProfileScreenState();
 }
 
 class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
-  final ImagePicker _picker = ImagePicker();
-
-  Future<void> _pickFromGallery() async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.gallery,
-    );
-
-    if (image == null) return;
-
-    final bytes = await image.readAsBytes();
-
-    if (!mounted) return;
-
-    UserProfileStore.instance.updateProfile(imageBytes: bytes);
-  }
-
-  Future<void> _pickFromCamera() async {
-    try {
-      final XFile? image = await _picker.pickImage(
-        source: ImageSource.camera,
-      );
-
-      if (image == null) return;
-
-      final bytes = await image.readAsBytes();
-
-      if (!mounted) return;
-
-      UserProfileStore.instance.updateProfile(imageBytes: bytes);
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not open camera: ${e.toString()}'),
-        ),
-      );
-    }
-  }
-
-  void _removePhoto() {
-    UserProfileStore.instance.updateProfile(clearImage: true);
-  }
-
-  void _showPhotoOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(16),
-        ),
-      ),
-      builder: (context) {
-        final colors = context.palette;
-
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.photo_library_outlined,
-                    color: colors.primary,
-                  ),
-                  title: const Text('Pick from Gallery'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickFromGallery();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(
-                    Icons.camera_alt_outlined,
-                    color: colors.primary,
-                  ),
-                  title: const Text('Take from Camera'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickFromCamera();
-                  },
-                ),
-                if (UserProfileStore.instance.profile.imageBytes != null)
-                  ListTile(
-                    leading: Icon(
-                      Icons.delete_outline,
-                      color: colors.error,
-                    ),
-                    title: const Text('Remove Photo'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _removePhoto();
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  // Photo changes persist to Firestore and sync everywhere; removing
+  // the uploaded photo falls back to the social photo or initials
+  // (never the Admin photo).
+  Future<void> _showPhotoOptions() => changeOwnProfilePhoto(context);
 
   Future<void> _logout() async {
     final shouldLogout = await showDialog<bool>(
@@ -652,10 +756,8 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
 
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (_) => const LoginScreen(),
-        ),
-            (route) => false,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
       );
     }
   }
@@ -668,15 +770,15 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
     return Scaffold(
       appBar: canPop
           ? AppBar(
-        title: const Text('My Profile'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: _logout,
-          ),
-        ],
-      )
+              title: const Text('My Profile'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  tooltip: 'Logout',
+                  onPressed: _logout,
+                ),
+              ],
+            )
           : null,
       body: AnimatedBuilder(
         animation: UserProfileStore.instance,
@@ -689,13 +791,10 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    CircleAvatar(
+                    ProfileAvatar.fromProfile(
+                      profile,
                       radius: 44,
                       backgroundColor: context.palette.primaryContainer,
-                      backgroundImage: profile.imageBytes != null
-                          ? MemoryImage(profile.imageBytes!)
-                          : const AssetImage('assets/profile.jpg'),
-                      child: null,
                     ),
                     Positioned(
                       bottom: 0,
@@ -742,16 +841,6 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Role: Citizen',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.palette.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
               const SizedBox(height: 24),
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
@@ -786,9 +875,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => const SettingsScreen(),
-                    ),
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   );
                 },
               ),
@@ -799,9 +886,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => const HelpScreen(),
-                    ),
+                    MaterialPageRoute(builder: (_) => const HelpScreen()),
                   );
                 },
               ),
@@ -834,24 +919,15 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
-                height: 50,
+                height: 54,
                 child: OutlinedButton.icon(
                   onPressed: _logout,
                   icon: const Icon(Icons.logout),
                   label: const Text('Logout'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: context.palette.error,
-                    side: BorderSide(
-                      color: context.palette.error,
-                    ),
+                    side: BorderSide(color: context.palette.error),
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text(
-                  'Account data is stored locally for this demo',
                 ),
               ),
             ],
@@ -866,7 +942,6 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
 // SEARCH REPORTS SCREEN
 // ============================================================
 
-
 // ============================================================
 // SEARCH REPORTS SCREEN
 // ============================================================
@@ -875,8 +950,7 @@ class SearchReportsScreen extends StatefulWidget {
   const SearchReportsScreen({super.key});
 
   @override
-  State<SearchReportsScreen> createState() =>
-      _SearchReportsScreenState();
+  State<SearchReportsScreen> createState() => _SearchReportsScreenState();
 }
 
 class _SearchReportsScreenState extends State<SearchReportsScreen> {
@@ -903,10 +977,7 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
   };
 
   String _normaliseStatus(String status) {
-    return status.trim().toLowerCase().replaceAll(
-      RegExp(r'\s+'),
-      ' ',
-    );
+    return status.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
   }
 
   List<LocalIssueReport> get _filteredReports {
@@ -917,8 +988,7 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
       if (_statusFilter != 'All') {
         final actualStatus = _statusOptions[_statusFilter]!;
 
-        if (_normaliseStatus(report.status) !=
-            _normaliseStatus(actualStatus)) {
+        if (_normaliseStatus(report.status) != _normaliseStatus(actualStatus)) {
           return false;
         }
       }
@@ -973,46 +1043,43 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
         .getReportsByCitizen(user.uid)
         .listen(
           (snapshot) {
-        if (!mounted) return;
+            if (!mounted) return;
 
-        final reports = <LocalIssueReport>[];
+            final reports = <LocalIssueReport>[];
 
-        for (final doc in snapshot.docs) {
-          try {
-            reports.add(
-              LocalIssueReport.fromFirestore(
-                doc,
-                citizenId: user.uid,
-              ),
-            );
-          } catch (error, stackTrace) {
-            debugPrint(
-              'Skipping malformed report document ${doc.id}: $error',
-            );
+            for (final doc in snapshot.docs) {
+              try {
+                reports.add(
+                  LocalIssueReport.fromFirestore(doc, citizenId: user.uid),
+                );
+              } catch (error, stackTrace) {
+                debugPrint(
+                  'Skipping malformed report document ${doc.id}: $error',
+                );
+                debugPrint('$stackTrace');
+              }
+            }
+
+            if (!mounted) return;
+
+            setState(() {
+              _allReports = reports;
+              _hasStreamError = false;
+              _isLoading = false;
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('Search reports Firestore stream error: $error');
             debugPrint('$stackTrace');
-          }
-        }
 
-        if (!mounted) return;
+            if (!mounted) return;
 
-        setState(() {
-          _allReports = reports;
-          _hasStreamError = false;
-          _isLoading = false;
-        });
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        debugPrint('Search reports Firestore stream error: $error');
-        debugPrint('$stackTrace');
-
-        if (!mounted) return;
-
-        setState(() {
-          _hasStreamError = true;
-          _isLoading = false;
-        });
-      },
-    );
+            setState(() {
+              _hasStreamError = true;
+              _isLoading = false;
+            });
+          },
+        );
   }
 
   @override
@@ -1037,109 +1104,94 @@ class _SearchReportsScreenState extends State<SearchReportsScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(
-        child: CircularProgressIndicator(),
-      )
+          ? const Center(child: CircularProgressIndicator())
           : _hasStreamError
           ? const _EmptyState(
-        icon: Icons.error_outline,
-        title: 'Unable to load reports',
-        detail:
-        'Please check your internet connection and try again.',
-      )
+              icon: Icons.error_outline,
+              title: 'Unable to load reports',
+              detail: 'Please check your internet connection and try again.',
+            )
           : Column(
-        children: [
-          // Search bar.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              16,
-              16,
-              10,
-            ),
-            child: TextField(
-              onChanged: (value) {
-                setState(() {
-                  _searchQuery = value;
-                });
-              },
-              decoration: InputDecoration(
-                hintText: 'Search reports...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    setState(() {
-                      _searchQuery = '';
-                    });
-                  },
-                )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-
-          // Status filter chips.
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-              ),
-              children: _statusOptions.keys.map((status) {
-                final selected = _statusFilter == status;
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                  ),
-                  child: ChoiceChip(
-                    label: Text(status),
-                    selected: selected,
-                    onSelected: (_) {
+              children: [
+                // Search bar.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+                  child: TextField(
+                    onChanged: (value) {
                       setState(() {
-                        _statusFilter = status;
+                        _searchQuery = value;
                       });
                     },
+                    decoration: InputDecoration(
+                      hintText: 'Search reports...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                setState(() {
+                                  _searchQuery = '';
+                                });
+                              },
+                            )
+                          : null,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
                   ),
-                );
-              }).toList(),
-            ),
-          ),
+                ),
 
-          const SizedBox(height: 8),
-          const Divider(height: 1),
+                // Status filter chips.
+                SizedBox(
+                  height: 48,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: _statusOptions.keys.map((status) {
+                      final selected = _statusFilter == status;
 
-          // Reports list.
-          Expanded(
-            child: reports.isEmpty
-                ? const _EmptyState(
-              icon: Icons.search_off_outlined,
-              title: 'No reports found',
-              detail:
-              'No reports match your search or selected status.',
-            )
-                : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: reports.length,
-              itemBuilder: (context, index) {
-                return _ReportTile(
-                  report: reports[index],
-                );
-              },
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: ChoiceChip(
+                          label: Text(status),
+                          selected: selected,
+                          onSelected: (_) {
+                            setState(() {
+                              _statusFilter = status;
+                            });
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+                const Divider(height: 1),
+
+                // Reports list.
+                Expanded(
+                  child: reports.isEmpty
+                      ? const _EmptyState(
+                          icon: Icons.search_off_outlined,
+                          title: 'No reports found',
+                          detail:
+                              'No reports match your search or selected status.',
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: reports.length,
+                          itemBuilder: (context, index) {
+                            return _ReportTile(report: reports[index]);
+                          },
+                        ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }
-
 
 // ============================================================
 // HELP SCREEN
@@ -1151,31 +1203,29 @@ class HelpScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Help & FAQs'),
-      ),
+      appBar: AppBar(title: const Text('Help & FAQs')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: const [
           _Faq(
             question: 'How do I report an issue?',
             answer:
-            'Choose a category, describe the issue, add evidence if available, confirm the location, then review and submit.',
+                'Choose a category, describe the issue, add evidence if available, confirm the location, then review and submit.',
           ),
           _Faq(
             question: 'Can I attach a photo?',
             answer:
-            'Yes, you can take a photo from your camera or select one from gallery.',
+                'Yes, you can take a photo from your camera or select one from gallery.',
           ),
           _Faq(
             question: 'How do I track a report?',
             answer:
-            'Open My Reports to see reports submitted in this app and their current status.',
+                'Open My Reports to see reports submitted in this app and their current status.',
           ),
           _Faq(
             question: 'Does this send my report to the city?',
             answer:
-            'Yes, verified reports are assigned to municipal worker departments for resolution.',
+                'Yes, verified reports are assigned to municipal worker departments for resolution.',
           ),
         ],
       ),
@@ -1191,8 +1241,7 @@ class ContactSupportScreen extends StatefulWidget {
   const ContactSupportScreen({super.key});
 
   @override
-  State<ContactSupportScreen> createState() =>
-      _ContactSupportScreenState();
+  State<ContactSupportScreen> createState() => _ContactSupportScreenState();
 }
 
 class _ContactSupportScreenState extends State<ContactSupportScreen> {
@@ -1210,27 +1259,17 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Contact Support'),
-      ),
+      appBar: AppBar(title: const Text('Contact Support')),
       body: Form(
         key: formKey,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Text(
-              'Send a note to the CivicPulse project team.',
-            ),
-            const SizedBox(height: 18),
             TextFormField(
               controller: subject,
-              decoration: const InputDecoration(
-                labelText: 'Subject',
-              ),
+              decoration: const InputDecoration(labelText: 'Subject'),
               validator: (v) {
-                return v == null || v.trim().isEmpty
-                    ? 'Enter a subject'
-                    : null;
+                return v == null || v.trim().isEmpty ? 'Enter a subject' : null;
               },
             ),
             const SizedBox(height: 14),
@@ -1238,9 +1277,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
               controller: message,
               minLines: 4,
               maxLines: 6,
-              decoration: const InputDecoration(
-                labelText: 'Message',
-              ),
+              decoration: const InputDecoration(labelText: 'Message'),
               validator: (v) {
                 return v == null || v.trim().length < 10
                     ? 'Enter at least 10 characters'
@@ -1251,12 +1288,10 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
             FilledButton(
               onPressed: () {
                 if (formKey.currentState!.validate()) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
+                  returnToDashboard(
+                    context,
+                    message:
                         'Message submitted. Support team will respond shortly.',
-                      ),
-                    ),
                   );
                 }
               },
@@ -1279,9 +1314,7 @@ class AboutCivicPulseScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('About CivicPulse'),
-      ),
+      appBar: AppBar(title: const Text('About CivicPulse')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -1299,24 +1332,16 @@ class AboutCivicPulseScreen extends StatelessWidget {
           Text(
             'CivicPulse',
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'A community issue reporting and resolution system.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: context.palette.textSecondary,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 22),
           const _InfoCard(
             label: 'PROJECT STATUS',
             title: 'CivicPulse Platform',
             detail:
-            'Connects citizens, field workers, and municipal administrators to manage urban infrastructure.',
+                'Connects citizens, field workers, and municipal administrators to manage urban infrastructure.',
           ),
         ],
       ),

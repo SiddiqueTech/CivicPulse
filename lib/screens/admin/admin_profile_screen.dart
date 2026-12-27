@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../services/user_profile_store.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/theme_controller.dart';
+import '../../widgets/notification_diagnostics_card.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/profile_photo_picker.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 import '../shared/app_screens.dart';
@@ -22,87 +24,9 @@ class AdminProfileScreen extends StatefulWidget {
 }
 
 class _AdminProfileScreenState extends State<AdminProfileScreen> {
-  final ImagePicker _picker = ImagePicker();
-
-  Future<void> _pickFromGallery() async {
-    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image == null) return;
-    final bytes = await image.readAsBytes();
-    if (!mounted) return;
-    UserProfileStore.instance.updateProfile(imageBytes: bytes);
-  }
-
-  Future<void> _pickFromCamera() async {
-    try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.camera);
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (!mounted) return;
-      UserProfileStore.instance.updateProfile(imageBytes: bytes);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open camera: ${e.toString()}')),
-      );
-    }
-  }
-
-  void _removePhoto() {
-    UserProfileStore.instance.updateProfile(clearImage: true);
-  }
-
-  void _showPhotoOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        final colors = context.palette;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.photo_library_outlined,
-                    color: colors.primary,
-                  ),
-                  title: const Text('Pick from Gallery'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickFromGallery();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(
-                    Icons.camera_alt_outlined,
-                    color: colors.primary,
-                  ),
-                  title: const Text('Take from Camera'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickFromCamera();
-                  },
-                ),
-                if (UserProfileStore.instance.profile.imageBytes != null)
-                  ListTile(
-                    leading: Icon(Icons.delete_outline, color: colors.error),
-                    title: const Text('Remove Photo'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _removePhoto();
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  // Photo changes persist to Firestore and sync everywhere; removing
+  // the uploaded photo falls back to the bundled Admin picture.
+  Future<void> _showPhotoOptions() => changeOwnProfilePhoto(context);
 
   Future<void> _logout() async {
     final shouldLogout = await showDialog<bool>(
@@ -168,13 +92,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    CircleAvatar(
+                    ProfileAvatar.fromProfile(
+                      profile,
                       radius: 44,
                       backgroundColor: context.palette.primaryContainer,
-                      backgroundImage: profile.imageBytes != null
-                          ? MemoryImage(profile.imageBytes!)
-                          : const AssetImage('assets/profile.jpg'),
-                      child: null,
                     ),
                     Positioned(
                       bottom: 0,
@@ -213,16 +134,6 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Administrator · CivicPulse',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.palette.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
               const SizedBox(height: 24),
               _SectionTitle('Account'),
               const SizedBox(height: 8),
@@ -248,6 +159,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                 onTap: null,
               ),
               const SizedBox(height: 22),
+              _SectionTitle('Notifications'),
+              const SizedBox(height: 8),
+              const NotificationDiagnosticsCard(),
+              const SizedBox(height: 22),
               _SectionTitle('Appearance'),
               const SizedBox(height: 8),
               ValueListenableBuilder<ThemeMode>(
@@ -265,11 +180,6 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                       title: Text(
                         isDark ? 'Dark mode is on' : 'Light mode is on',
                       ),
-                      subtitle: Text(
-                        isDark
-                            ? 'Tap the sun button in the top bar to switch to Light Mode.'
-                            : 'Tap the moon button in the top bar to switch to Dark Mode.',
-                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => ThemeController.toggle(),
                     ),
@@ -282,7 +192,6 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               _SettingTile(
                 icon: Icons.help_outline,
                 title: 'Help & FAQs',
-                subtitle: 'Get help using CivicPulse',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const HelpScreen()),
@@ -291,7 +200,6 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               _SettingTile(
                 icon: Icons.support_agent_outlined,
                 title: 'Contact Support',
-                subtitle: 'Send a message to the project team',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -305,7 +213,6 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               _SettingTile(
                 icon: Icons.info_outline,
                 title: 'About CivicPulse',
-                subtitle: 'University semester project',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -316,7 +223,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
-                height: 50,
+                height: 54,
                 child: OutlinedButton.icon(
                   onPressed: _logout,
                   icon: const Icon(Icons.logout),
@@ -396,14 +303,14 @@ class _SectionTitle extends StatelessWidget {
 class _SettingTile extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
 
   const _SettingTile({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.trailing,
     this.onTap,
   });
@@ -415,7 +322,7 @@ class _SettingTile extends StatelessWidget {
       child: ListTile(
         leading: Icon(icon, color: colors.primary),
         title: Text(title),
-        subtitle: Text(subtitle),
+        subtitle: subtitle == null ? null : Text(subtitle!),
         trailing:
             trailing ??
             (onTap != null ? const Icon(Icons.chevron_right) : null),

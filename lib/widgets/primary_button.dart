@@ -20,7 +20,7 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.palette;
 
-    // On the fixed deep-teal splash cover the button must stay white. Every
+    // On the fixed royal-blue splash cover the button must stay white. Every
     // other screen uses the theme-aware primary action colour.
     final background = onBrand ? colors.surface : colors.primary;
     final foreground = onBrand ? colors.primary : colors.onPrimary;
@@ -28,7 +28,7 @@ class PrimaryButton extends StatelessWidget {
 
     return SizedBox(
       width: double.infinity,
-      height: 50,
+      height: 54,
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
@@ -38,7 +38,7 @@ class PrimaryButton extends StatelessWidget {
           disabledForegroundColor: colors.disabledText,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
             side: side,
           ),
         ),
@@ -50,7 +50,10 @@ class PrimaryButton extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
               ),
             ),
             if (icon != null) ...[

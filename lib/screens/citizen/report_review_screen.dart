@@ -2,34 +2,87 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/issue_report_draft.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_step_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
-import 'report_submitted_screen.dart';
+import '../shared/dashboard_return.dart';
 
-class ReportReviewScreen extends StatelessWidget {
+class ReportReviewScreen extends StatefulWidget {
   final IssueReportDraft draft;
   const ReportReviewScreen({super.key, required this.draft});
 
   @override
+  State<ReportReviewScreen> createState() => _ReportReviewScreenState();
+}
+
+class _ReportReviewScreenState extends State<ReportReviewScreen> {
+  bool _isSubmitting = false;
+
+  /// Submits the report, then returns straight to the Citizen dashboard
+  /// (Home tab) with a success snackbar. On failure the user stays on
+  /// this screen so they can retry.
+  Future<void> _submitReport() async {
+    if (_isSubmitting) return;
+
+    // Firestore security rules require a verified email for report
+    // creation, so enforce that gate before attempting the write.
+    final user = FirebaseAuth.instance.currentUser;
+    if (AuthService.userNeedsVerification(user)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your email address is not verified. Please verify your email before submitting reports.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await FirestoreService.instance.createReport(
+        citizenId: user?.uid ?? '',
+        citizenName: UserProfileStore.instance.profile.name,
+        category: widget.draft.category,
+        description: widget.draft.description,
+        latitude: widget.draft.latitude ?? 0.0,
+        longitude: widget.draft.longitude ?? 0.0,
+        address: widget.draft.address,
+        departmentId: FirestoreService.instance.categoryToDepartmentId(
+          widget.draft.category,
+        ),
+      );
+      if (!mounted) return;
+      returnToDashboard(context, message: 'Report submitted successfully.');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirestoreService.friendlyError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+    final draft = widget.draft;
     final hasPhoto = draft.photoBytes != null;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Review Report'),
         actions: const [ThemeToggleButton()],
+        bottom: const ReportStepIndicator(currentStep: 5),
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
             const _Step('STEP 5 OF 5', 'Check before submitting'),
-            const SizedBox(height: 8),
-            Text(
-              'Please make sure the details below are correct.',
-              style: TextStyle(color: colors.textSecondary, fontSize: 14),
-            ),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
@@ -83,7 +136,7 @@ class ReportReviewScreen extends StatelessWidget {
                   if (hasPhoto) ...[
                     const SizedBox(height: 12),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       child: Image.memory(
                         draft.photoBytes!,
                         height: 180,
@@ -95,28 +148,19 @@ class ReportReviewScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
-              'After submission, your report can be tracked from My Reports.',
-              style: TextStyle(fontSize: 13, color: colors.textSecondary),
-            ),
             const SizedBox(height: 22),
             SizedBox(
-              height: 50,
+              height: 54,
               child: ElevatedButton.icon(
-                onPressed: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReportSubmittedScreen(
-                      draft: draft,
-                      citizenName: UserProfileStore.instance.profile.name,
-                      citizenEmail: UserProfileStore.instance.profile.email,
-                      citizenId: FirebaseAuth.instance.currentUser?.uid ?? '',
-                    ),
-                  ),
-                ),
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('Submit Report'),
+                onPressed: _isSubmitting ? null : _submitReport,
+                icon: _isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.send_rounded),
+                label: Text(_isSubmitting ? 'Submitting...' : 'Submit Report'),
               ),
             ),
           ],

@@ -1,14 +1,20 @@
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../models/department.dart';
 import '../../services/user_profile_store.dart';
 import '../../services/firestore_service.dart';
+import '../../services/profile_photo.dart';
 import '../../services/social_auth_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/department_dropdown.dart';
 import '../../widgets/primary_button.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/profile_photo_picker.dart';
 import '../../widgets/theme_toggle_button.dart';
 import 'verification_waiting_screen.dart';
 
@@ -30,9 +36,12 @@ class _SignupScreenState extends State<SignupScreen> {
   bool hideConfirmPassword = true;
 
   String selectedRole = 'Citizen';
-  String? selectedDepartment;
+  CivicDepartment? selectedDepartment;
 
   bool _isSubmitting = false;
+
+  /// Optional profile photo chosen at signup (saved with the profile).
+  Uint8List? _photoBytes;
 
   User? _createdUser;
   bool _profileSaved = false;
@@ -40,15 +49,6 @@ class _SignupScreenState extends State<SignupScreen> {
   // Automatic verification email is attempted only once
   // during this signup flow.
   bool _verificationEmailAttempted = false;
-
-  static const departments = <String>[
-    'Water',
-    'Electricity',
-    'Sanitation',
-    'Roads & Infrastructure',
-    'Gas',
-    'Public Safety',
-  ];
 
   @override
   void dispose() {
@@ -63,9 +63,16 @@ class _SignupScreenState extends State<SignupScreen> {
   void _message(String message) {
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(
-      SnackBar(content: Text(message)),
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _pickPhoto() async {
+    final result = await showProfilePhotoOptions(
+      context,
+      hasPhoto: _photoBytes != null,
     );
+    if (result == null || !mounted) return;
+    setState(() => _photoBytes = result.removed ? null : result.bytes);
   }
 
   Future<void> _continueToOtp() async {
@@ -113,9 +120,7 @@ class _SignupScreenState extends State<SignupScreen> {
       return;
     }
 
-    if (selectedRole == 'Worker' &&
-        (selectedDepartment == null ||
-            selectedDepartment!.isEmpty)) {
+    if (selectedRole == 'Worker' && selectedDepartment == null) {
       _message('Please select your department.');
       return;
     }
@@ -131,10 +136,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (user == null) {
         final userCredential = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+            .createUserWithEmailAndPassword(email: email, password: password);
 
         user = userCredential.user;
 
@@ -160,14 +162,19 @@ class _SignupScreenState extends State<SignupScreen> {
             email: email,
             role: selectedRole,
             phone: phone,
-            department:
-            selectedRole == 'Worker' ? selectedDepartment : null,
-            departmentName:
-            selectedRole == 'Worker' ? selectedDepartment : null,
-            workerApproved:
-            selectedRole == 'Worker' ? false : null,
+            department: selectedRole == 'Worker'
+                ? selectedDepartment?.name
+                : null,
+            departmentId: selectedRole == 'Worker'
+                ? selectedDepartment?.id
+                : null,
+            departmentName: selectedRole == 'Worker'
+                ? selectedDepartment?.name
+                : null,
+            workerApproved: selectedRole == 'Worker' ? false : null,
             emailVerified: user.emailVerified,
             status: selectedRole == 'Worker' ? 'Pending' : 'Active',
+            profileImageBase64: encodeProfilePhoto(_photoBytes),
           );
 
           _profileSaved = true;
@@ -176,8 +183,8 @@ class _SignupScreenState extends State<SignupScreen> {
 
           _message(
             'Your account was created, but saving your profile failed '
-                '(${e.code}). Please tap Sign Up again to retry. '
-                'No duplicate account will be created.',
+            '(${e.code}). Please tap Sign Up again to retry. '
+            'No duplicate account will be created.',
           );
 
           return;
@@ -192,13 +199,15 @@ class _SignupScreenState extends State<SignupScreen> {
         email: email,
         phone: phone,
         role: selectedRole,
-        department:
-        selectedRole == 'Worker' ? selectedDepartment : null,
-        workerApproved:
-        selectedRole == 'Worker' ? false : null,
+        department: selectedRole == 'Worker' ? selectedDepartment?.name : null,
+        departmentId: selectedRole == 'Worker' ? selectedDepartment?.id : null,
+        workerApproved: selectedRole == 'Worker' ? false : null,
         hasProfile: true,
         emailVerified: user.emailVerified,
         status: selectedRole == 'Worker' ? 'Pending' : 'Active',
+        imageBytes: _photoBytes,
+        clearImage: _photoBytes == null,
+        clearProfileImageUrl: true,
       );
 
       // ---------------- 4. AUTOMATIC VERIFICATION EMAIL ----------------
@@ -214,13 +223,9 @@ class _SignupScreenState extends State<SignupScreen> {
         } on FirebaseAuthException catch (e) {
           // Do not stop signup navigation.
           // The user can resend the email from the waiting screen.
-          debugPrint(
-            'Verification email sending failed: ${e.code}',
-          );
+          debugPrint('Verification email sending failed: ${e.code}');
         } catch (e) {
-          debugPrint(
-            'Unexpected verification email error: $e',
-          );
+          debugPrint('Unexpected verification email error: $e');
         }
       }
 
@@ -230,10 +235,8 @@ class _SignupScreenState extends State<SignupScreen> {
 
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (_) => const VerificationWaitingScreen(),
-        ),
-            (route) => false,
+        MaterialPageRoute(builder: (_) => const VerificationWaitingScreen()),
+        (route) => false,
       );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
@@ -242,9 +245,7 @@ class _SignupScreenState extends State<SignupScreen> {
     } on FirebaseException catch (e) {
       if (!mounted) return;
 
-      _message(
-        'Firestore error (${e.code}). Please try again.',
-      );
+      _message('Firestore error (${e.code}). Please try again.');
     } catch (e) {
       if (!mounted) return;
 
@@ -319,7 +320,12 @@ class _SignupScreenState extends State<SignupScreen> {
       _message(SocialAuthService.instance.mapAuthErrorMessage(e));
     } catch (e) {
       if (!mounted) return;
-      _message('Facebook login failed. Please check your connection and try again.');
+      final detail = e.toString().replaceFirst('Exception: ', '').trim();
+      _message(
+        detail.isNotEmpty
+            ? detail
+            : 'Facebook login failed. Please check your connection and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -361,18 +367,12 @@ class _SignupScreenState extends State<SignupScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(
-        actions: const [
-          ThemeToggleButton(),
-        ],
-      ),
+      appBar: AppBar(actions: const [ThemeToggleButton()]),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
           children: [
-            const Center(
-              child: BrandMark(size: 62),
-            ),
+            const Center(child: BrandMark(size: 62)),
 
             const SizedBox(height: 14),
 
@@ -386,17 +386,35 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
             ),
 
-            const SizedBox(height: 6),
+            const SizedBox(height: 20),
 
-            Text(
-              'Join your community with CivicPulse',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: colors.textSecondary,
+            Center(
+              child: Column(
+                children: [
+                  GestureDetector(
+                    onTap: _isSubmitting ? null : _pickPhoto,
+                    child: ProfileAvatar(
+                      name: nameController.text.trim(),
+                      role: selectedRole,
+                      imageBytes: _photoBytes,
+                      radius: 40,
+                      backgroundColor: colors.primaryContainer,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _isSubmitting ? null : _pickPhoto,
+                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                    label: Text(
+                      _photoBytes == null
+                          ? 'Add profile photo'
+                          : 'Change profile photo',
+                    ),
+                  ),
+                ],
               ),
             ),
 
-            const SizedBox(height: 26),
+            const SizedBox(height: 10),
 
             Text(
               'I am signing up as',
@@ -413,7 +431,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 Expanded(
                   child: _RoleOption(
                     title: 'Citizen',
-                    subtitle: 'Report local issues',
+                    subtitle: 'Report civic issues',
                     icon: Icons.person_outline_rounded,
                     selected: selectedRole == 'Citizen',
                     onTap: () => setState(() {
@@ -452,22 +470,13 @@ class _SignupScreenState extends State<SignupScreen> {
 
               const SizedBox(height: 8),
 
-              DropdownButtonFormField<String>(
-                initialValue: selectedDepartment,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  hintText: 'Choose your department',
-                  prefixIcon: Icon(Icons.apartment_outlined),
-                ),
-                items: departments.map((department) {
-                  return DropdownMenuItem<String>(
-                    value: department,
-                    child: Text(department),
-                  );
-                }).toList(),
-                onChanged: (value) {
+              DepartmentDropdown(
+                selectedDepartmentId: selectedDepartment?.id,
+                selectedDepartmentName: selectedDepartment?.name,
+                enabled: !_isSubmitting,
+                onChanged: (department) {
                   setState(() {
-                    selectedDepartment = value;
+                    selectedDepartment = department;
                   });
                 },
               ),
@@ -537,9 +546,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 suffixIcon: IconButton(
                   tooltip: hidePassword ? 'Show password' : 'Hide password',
                   icon: Icon(
-                    hidePassword
-                        ? Icons.visibility_off
-                        : Icons.visibility,
+                    hidePassword ? Icons.visibility_off : Icons.visibility,
                   ),
                   onPressed: () {
                     setState(() {
@@ -584,9 +591,7 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 24),
 
             PrimaryButton(
-              label: _isSubmitting
-                  ? 'Creating account...'
-                  : 'Sign Up',
+              label: _isSubmitting ? 'Creating account...' : 'Sign Up',
               onPressed: _isSubmitting ? null : _continueToOtp,
             ),
 
@@ -617,7 +622,7 @@ class _SignupScreenState extends State<SignupScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.textPrimary,
                 side: BorderSide(color: colors.borderStrong),
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
               ),
             ),
 
@@ -630,7 +635,7 @@ class _SignupScreenState extends State<SignupScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.textPrimary,
                 side: BorderSide(color: colors.borderStrong),
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
               ),
             ),
 
@@ -695,38 +700,37 @@ class _RoleOption extends StatelessWidget {
       label: '$title. $subtitle',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 14,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           decoration: BoxDecoration(
-            color: selected
-                ? colors.primaryContainer
-                : colors.surface,
-            borderRadius: BorderRadius.circular(14),
+            color: selected ? colors.primaryContainer : colors.surface,
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: selected
-                  ? colors.primary
-                  : colors.borderStrong,
+              color: selected ? colors.primary : colors.borderStrong,
               width: selected ? 1.6 : 1,
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                color: colors.primary,
-                size: 25,
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: colors.primary, size: 22),
               ),
 
               const SizedBox(height: 8),
 
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   color: colors.textPrimary,
@@ -737,10 +741,9 @@ class _RoleOption extends StatelessWidget {
 
               Text(
                 subtitle,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: colors.textSecondary,
-                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
               ),
 
               const SizedBox(height: 7),
@@ -751,9 +754,7 @@ class _RoleOption extends StatelessWidget {
                   selected
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
-                  color: selected
-                      ? colors.primary
-                      : colors.textMuted,
+                  color: selected ? colors.primary : colors.textMuted,
                   size: 19,
                 ),
               ),

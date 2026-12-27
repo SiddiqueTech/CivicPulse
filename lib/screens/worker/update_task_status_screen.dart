@@ -6,6 +6,7 @@ import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../shared/dashboard_return.dart';
 import 'work_evidence_screen.dart';
 
 /// Lets a worker update the status of an assigned task in Cloud Firestore
@@ -29,7 +30,8 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
 
-    final isAssigned = widget.report.assignedTo == currentUid ||
+    final isAssigned =
+        widget.report.assignedTo == currentUid ||
         widget.report.assignedTo == profile.name ||
         widget.report.assignedWorkerName == profile.name;
 
@@ -74,9 +76,9 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
                   Text(
                     current.description,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.textPrimary,
-                        ),
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _DetailRow(
@@ -87,7 +89,8 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
                   _DetailRow(
                     icon: Icons.assignment_outlined,
                     label: 'Assigned To',
-                    value: current.assignedWorkerName ??
+                    value:
+                        current.assignedWorkerName ??
                         current.assignedTo ??
                         'Unassigned',
                   ),
@@ -120,12 +123,16 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
               (s) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: Icon(
-                    _statusIcon(s),
-                    color: _statusColor(s),
+                  leading: CircleAvatar(
+                    backgroundColor: _statusColor(s).withValues(alpha: 0.15),
+                    child: Icon(_statusIcon(s), color: _statusColor(s)),
                   ),
-                  title: Text(s),
-                  subtitle: Text(_statusDescription(s)),
+                  title: Text(
+                    s,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _updating ? null : () => _updateTo(current, s),
                 ),
@@ -146,12 +153,13 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
                   ),
                 ),
                 icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('Add Before / After Photos'),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Add Before / After Photos'),
+                ),
               ),
             ),
           ],
-          const SizedBox(height: 20),
-          _WorkflowBox(current.status),
         ],
       ),
     );
@@ -163,7 +171,8 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
       case 'Assigned':
         return ['Accepted'];
       case 'Accepted':
-        return ['In progress'];
+        // Worker may start work, or submit directly if work is already done.
+        return ['In progress', 'Submitted for verification'];
       case 'In progress':
         return ['Submitted for verification'];
       case 'Submitted for verification':
@@ -186,58 +195,30 @@ class _UpdateTaskStatusScreenState extends State<UpdateTaskStatusScreen> {
     }
   }
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Accepted':
-        return Colors.green;
-      case 'In progress':
-        return Colors.blue;
-      case 'Submitted for verification':
-        return Colors.orange;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  String _statusDescription(String status) {
-    switch (status) {
-      case 'Accepted':
-        return 'Start working on this task';
-      case 'In progress':
-        return 'Work is underway';
-      case 'Submitted for verification':
-        return 'Submit completed work for admin review';
-      default:
-        return '';
-    }
-  }
+  Color _statusColor(String status) => AppPalette.light.statusColor(status);
 
   Future<void> _updateTo(LocalIssueReport report, String status) async {
+    if (_updating) return;
     setState(() => _updating = true);
-
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-
-    final res = await FirestoreService.instance.updateReportStatus(
-      reportId: report.id,
-      newStatus: status,
-      changedByUid: currentUid,
-      changedByName: profile.name,
-      note: 'Worker updated status to $status',
-    );
-
-    if (!mounted) return;
-    setState(() => _updating = false);
-
-    if (res != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Status updated to $status')),
+    try {
+      await FirestoreService.instance.updateReportStatus(
+        reportId: report.id,
+        newStatus: status,
+        changedByUid: currentUid,
+        changedByName: profile.name,
+        note: 'Worker updated status to $status',
       );
-      Navigator.pop(context);
-    } else {
+      if (!mounted) return;
+      returnToDashboard(context, message: 'Status updated to $status');
+    } catch (error) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update status. Please try again.')),
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
       );
+    } finally {
+      if (mounted) setState(() => _updating = false);
     }
   }
 }
@@ -369,121 +350,6 @@ class _InfoBox extends StatelessWidget {
   }
 }
 
-class _WorkflowBox extends StatelessWidget {
-  final String currentStatus;
-
-  const _WorkflowBox(this.currentStatus);
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    final steps = const [
-      'Assigned',
-      'Accepted',
-      'In progress',
-      'Submitted for verification',
-      'Verified / Resolved (Admin)',
-    ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Task Lifecycle',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1,
-                color: colors.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < steps.length; i++) ...[
-              Row(
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: _stepActive(steps[i])
-                          ? colors.primary
-                          : colors.surfaceAlt,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _stepActive(steps[i])
-                            ? colors.primary
-                            : colors.border,
-                        width: 2,
-                      ),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        _stepActive(steps[i]) ? Icons.check : Icons.circle,
-                        size: 12,
-                        color: _stepActive(steps[i])
-                            ? colors.onPrimary
-                            : colors.textMuted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      steps[i],
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: _stepActive(steps[i])
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                        color: _stepActive(steps[i])
-                            ? colors.primary
-                            : colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (i < steps.length - 1)
-                Padding(
-                  padding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
-                  child: Icon(
-                    Icons.chevron_right,
-                    size: 16,
-                    color: colors.textMuted,
-                  ),
-                ),
-            ],
-            const SizedBox(height: 10),
-            Text(
-              'Resolved can only be set by Admin after verifying completed work.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: colors.textMuted,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  bool _stepActive(String step) {
-    final order = const {
-      'Assigned': 0,
-      'Accepted': 1,
-      'In progress': 2,
-      'Submitted for verification': 3,
-      'Verified / Resolved (Admin)': 4,
-    };
-    final currentIdx = order[currentStatus] ?? -1;
-    final stepIdx = order[step] ?? -1;
-    return stepIdx <= currentIdx;
-  }
-}
-
 class _NotAssignedScreen extends StatelessWidget {
   final LocalIssueReport report;
 
@@ -504,9 +370,9 @@ class _NotAssignedScreen extends StatelessWidget {
               'Not assigned to you',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -517,9 +383,9 @@ class _NotAssignedScreen extends StatelessWidget {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 54,
               child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => returnToDashboard(context),
                 child: const Text('Back'),
               ),
             ),

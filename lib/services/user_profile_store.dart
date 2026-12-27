@@ -6,6 +6,10 @@ class UserProfile {
   String phone;
   Uint8List? imageBytes;
 
+  /// Social-provider (Google/Facebook) photo URL, used when the user has
+  /// not uploaded their own photo. Uploaded bytes always win.
+  String? profileImageUrl;
+
   /// Role of the current user: Citizen, Worker, or Admin.
   String role;
 
@@ -17,6 +21,11 @@ class UserProfile {
 
   /// Department selected by the worker at signup (Water, Electricity, etc.).
   String? department;
+
+  /// Canonical department id (water, roads, parks_and_gardens, ...).
+  /// Statistics/filter matching uses this, never the display name, so
+  /// an Admin rename cannot break a worker's department overview.
+  String? departmentId;
 
   /// Firebase Authentication UID of this profile.
   String? uid;
@@ -39,10 +48,12 @@ class UserProfile {
     this.email = 'citizen@civicpulse.app',
     this.phone = '+91 XXXXX XXXXX',
     this.imageBytes,
+    this.profileImageUrl,
     this.role = 'Citizen',
     this.workerApproved = false,
     this.adminAuthorized = false,
     this.department,
+    this.departmentId,
     this.uid,
     this.hasProfile = false,
     this.emailVerified = false,
@@ -75,10 +86,13 @@ class UserProfileStore extends ChangeNotifier {
     String? phone,
     Uint8List? imageBytes,
     bool clearImage = false,
+    String? profileImageUrl,
+    bool clearProfileImageUrl = false,
     String? role,
     bool? workerApproved,
     bool? adminAuthorized,
     String? department,
+    String? departmentId,
     String? uid,
     bool? hasProfile,
     bool? emailVerified,
@@ -92,6 +106,11 @@ class UserProfileStore extends ChangeNotifier {
     } else if (imageBytes != null) {
       profile.imageBytes = imageBytes;
     }
+    if (clearProfileImageUrl) {
+      profile.profileImageUrl = null;
+    } else if (profileImageUrl != null) {
+      profile.profileImageUrl = profileImageUrl;
+    }
     if (role != null) {
       profile.role = role;
       profile.hasProfile = true;
@@ -99,6 +118,7 @@ class UserProfileStore extends ChangeNotifier {
     if (workerApproved != null) profile.workerApproved = workerApproved;
     if (adminAuthorized != null) profile.adminAuthorized = adminAuthorized;
     if (department != null) profile.department = department;
+    if (departmentId != null) profile.departmentId = departmentId;
     if (uid != null) profile.uid = uid;
     if (hasProfile != null) profile.hasProfile = hasProfile;
     if (emailVerified != null) profile.emailVerified = emailVerified;
@@ -126,10 +146,12 @@ class UserProfileStore extends ChangeNotifier {
       ..email = 'citizen@civicpulse.app'
       ..phone = '+91 XXXXX XXXXX'
       ..imageBytes = null
+      ..profileImageUrl = null
       ..role = 'Citizen'
       ..workerApproved = false
       ..adminAuthorized = false
       ..department = null
+      ..departmentId = null
       ..uid = null
       ..hasProfile = false
       ..emailVerified = false

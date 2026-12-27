@@ -6,8 +6,11 @@ import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../shared/dashboard_return.dart';
 
-/// Allows the assigned worker to accept or reject a task via Cloud Firestore.
+/// Allows the assigned worker to accept or decline a task.
+/// Declining returns the report to the admin queue for reassignment;
+/// it does not reject the citizen's report.
 class AcceptRejectTaskScreen extends StatefulWidget {
   const AcceptRejectTaskScreen({super.key, required this.report});
 
@@ -33,7 +36,8 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
 
-    final isAssigned = widget.report.assignedTo == currentUid ||
+    final isAssigned =
+        widget.report.assignedTo == currentUid ||
         widget.report.assignedTo == profile.name ||
         widget.report.assignedWorkerName == profile.name;
 
@@ -42,7 +46,7 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
     if (!isAssigned) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Accept or Reject Task'),
+          title: const Text('Accept or Decline Task'),
           actions: const [ThemeToggleButton()],
         ),
         body: _NotAssignedScreen(report: current),
@@ -51,7 +55,7 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Accept or Reject Task'),
+        title: const Text('Accept or Decline Task'),
         actions: const [ThemeToggleButton()],
       ),
       body: ListView(
@@ -76,9 +80,9 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
                   Text(
                     current.description,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.textPrimary,
-                        ),
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _DetailRow(
@@ -104,7 +108,8 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
                   _DetailRow(
                     icon: Icons.person_outline,
                     label: 'Assigned To',
-                    value: current.assignedWorkerName ??
+                    value:
+                        current.assignedWorkerName ??
                         current.assignedTo ??
                         'Unassigned',
                   ),
@@ -144,7 +149,7 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
                   ? null
                   : () => setState(() => _rejecting = true),
               icon: const Icon(Icons.cancel_outlined),
-              label: const Text('Reject Task'),
+              label: const Text('Decline Task'),
             ),
           ),
           if (_rejecting) ...[
@@ -156,7 +161,7 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Rejection Reason',
+                      'Decline Reason',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -167,10 +172,11 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _reasonController,
+                      onChanged: (_) => setState(() {}),
                       minLines: 3,
                       maxLines: 4,
                       decoration: const InputDecoration(
-                        labelText: 'Reason for rejection',
+                        labelText: 'Reason for declining',
                         hintText: 'Explain why you cannot complete this task',
                       ),
                     ),
@@ -188,7 +194,8 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
-                            onPressed: (_submitting ||
+                            onPressed:
+                                (_submitting ||
                                     _reasonController.text.trim().isEmpty)
                                 ? null
                                 : () => _rejectTask(current),
@@ -214,86 +221,64 @@ class _AcceptRejectTaskScreenState extends State<AcceptRejectTaskScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 20),
-          _InfoBox(
-            title: 'What happens next?',
-            icon: Icons.info_outline,
-            color: context.palette.info,
-            children: const [
-              'Accepting assigns the task to you and lets you start work.',
-              'Rejecting returns the task to the admin queue for reassignment.',
-              'You cannot accept or reject a task assigned to another worker.',
-            ],
-          ),
         ],
       ),
     );
   }
 
   Future<void> _acceptTask(LocalIssueReport report) async {
+    if (_submitting) return;
     setState(() => _submitting = true);
-
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-
-    final res = await FirestoreService.instance.updateReportStatus(
-      reportId: report.id,
-      newStatus: 'Accepted',
-      changedByUid: currentUid,
-      changedByName: profile.name,
-      note: 'Task accepted by ${profile.name}',
-    );
-
-    if (!mounted) return;
-    setState(() => _submitting = false);
-
-    if (res != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Task accepted. You can now start work.'),
-        ),
+    try {
+      await FirestoreService.instance.updateReportStatus(
+        reportId: report.id,
+        newStatus: 'Accepted',
+        changedByUid: currentUid,
+        changedByName: profile.name,
+        note: 'Task accepted by ${profile.name}',
       );
-      Navigator.pop(context);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not accept this task. Please try again.'),
-        ),
+      if (!mounted) return;
+      returnToDashboard(
+        context,
+        message: 'Task accepted. You can now start work.',
       );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
   Future<void> _rejectTask(LocalIssueReport report) async {
     final reason = _reasonController.text.trim();
-    if (reason.isEmpty) return;
-
+    if (reason.isEmpty || _submitting) return;
     setState(() => _submitting = true);
-
     final profile = UserProfileStore.instance.profile;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-
-    final res = await FirestoreService.instance.updateReportStatus(
-      reportId: report.id,
-      newStatus: 'Rejected',
-      changedByUid: currentUid,
-      changedByName: profile.name,
-      note: 'Task rejected by ${profile.name}. Reason: $reason',
-    );
-
-    if (!mounted) return;
-    setState(() => _submitting = false);
-
-    if (res != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Task rejected: $reason')),
+    try {
+      await FirestoreService.instance.declineAssignedTask(
+        reportId: report.id,
+        workerUid: currentUid,
+        workerName: profile.name,
+        reason: reason,
       );
-      Navigator.pop(context);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not reject this task. Please try again.'),
-        ),
+      if (!mounted) return;
+      returnToDashboard(
+        context,
+        message: 'Task declined and returned to admin for reassignment.',
       );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 }
@@ -369,62 +354,6 @@ class _StepLabel extends StatelessWidget {
   }
 }
 
-class _InfoBox extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final Color color;
-  final List<String> children;
-
-  const _InfoBox({
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.children,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ...children.map(
-              (c) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  '• $c',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: colors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _NotAssignedScreen extends StatelessWidget {
   final LocalIssueReport report;
 
@@ -445,22 +374,22 @@ class _NotAssignedScreen extends StatelessWidget {
               'Not authorized',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
-              'This task is not assigned to you. You cannot accept or reject it.',
+              'This task is not assigned to you. You cannot accept or decline it.',
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.textSecondary),
             ),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 54,
               child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => returnToDashboard(context),
                 child: const Text('Back'),
               ),
             ),

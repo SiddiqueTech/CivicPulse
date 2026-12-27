@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../models/department.dart';
 import 'user_profile_store.dart';
 import 'firestore_service.dart';
 import 'social_auth_service.dart';
+import 'profile_photo.dart';
+import 'push_notification_service.dart';
+import 'worker_approval.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/verification_waiting_screen.dart';
 import '../screens/auth/worker_pending_approval_screen.dart';
@@ -145,8 +149,10 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
       hasProfile: profileStore.profile.hasProfile,
     );
     try {
-      await FirestoreService.instance
-          .updateEmailVerificationStatus(user.uid, user.emailVerified);
+      await FirestoreService.instance.updateEmailVerificationStatus(
+        user.uid,
+        user.emailVerified,
+      );
     } catch (_) {
       // Profile doc may not exist yet / permission issue - not fatal here.
     }
@@ -158,8 +164,10 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
     if (user == null) return;
     profileStore.updateProfile(emailVerified: verified);
     try {
-      await FirestoreService.instance
-          .updateEmailVerificationStatus(user.uid, verified);
+      await FirestoreService.instance.updateEmailVerificationStatus(
+        user.uid,
+        verified,
+      );
     } catch (_) {}
     notifyListeners();
   }
@@ -181,28 +189,52 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
       final profile = await FirestoreService.instance.getUserProfile(user.uid);
       if (profile != null) {
         final role = (profile['role'] as String?)?.trim();
-        final emailVerified =
-            (_auth.currentUser ?? user).emailVerified;
-        final statusLower =
-            (profile['status'] as String?)?.trim().toLowerCase();
-        // Worker is approved if the flag says so OR status says approved.
+        final emailVerified = (_auth.currentUser ?? user).emailVerified;
+        // Worker approval gate: a Worker enters only after Admin approval.
+        // Explicit Pending/false is held; Rejected is held; a legacy worker
+        // document with neither field is treated as approved so long-standing
+        // workers are not trapped (see worker_approval.dart).
         final workerApproved =
-            (profile['workerApproved'] as bool? ?? false) ||
-                statusLower == 'approved';
+            workerApprovalFromProfile(profile) == WorkerApprovalState.approved;
+        // Profile photo: uploaded base64 wins, then the stored social
+        // URL, then the auth provider's photoURL (older social
+        // accounts). Explicitly cleared when absent so a previous
+        // account's photo never leaks into this session on a shared
+        // phone.
+        final photoBytes = decodeProfilePhoto(
+          profile['profileImageBase64'] as String?,
+        );
+        final photoUrl =
+            (profile['profileImageUrl'] as String?)?.trim().isNotEmpty == true
+            ? (profile['profileImageUrl'] as String).trim()
+            : user.photoURL;
         profileStore.updateProfile(
           uid: user.uid,
           name: (profile['name'] as String?) ?? user.displayName ?? '',
           email: (profile['email'] as String?) ?? user.email ?? '',
           phone: (profile['phone'] as String?) ?? profileStore.profile.phone,
+          imageBytes: photoBytes,
+          clearImage: photoBytes == null,
+          profileImageUrl: photoUrl,
+          clearProfileImageUrl: photoUrl == null || photoUrl.isEmpty,
           role: (role != null && role.isNotEmpty) ? role : '',
-          department: (profile['department'] as String?) ??
-              (profile['departmentName'] as String?),
+          department: departmentNameFor(workerDepartmentId(profile)).isEmpty
+              ? null
+              : departmentNameFor(workerDepartmentId(profile)),
+          departmentId: workerDepartmentId(profile).isEmpty
+              ? null
+              : workerDepartmentId(profile),
           adminAuthorized: profile['adminAuthorized'] as bool? ?? false,
           workerApproved: workerApproved,
           hasProfile: true,
           emailVerified: emailVerified,
           status: profile['status'] as String?,
         );
+        // The profile document exists now, so a push-token save that
+        // previously failed (missing doc / stale token) can succeed.
+        // This checks the stored token against this device and only
+        // rewrites it when missing or different.
+        unawaited(PushNotificationService.instance.ensureTokenUpToDate());
         // A document without a role is still "missing role information".
         notifyListeners();
         return true;
@@ -214,6 +246,8 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
         uid: user.uid,
         emailVerified: user.emailVerified,
         hasProfile: false,
+        clearImage: true,
+        clearProfileImageUrl: true,
       );
       notifyListeners();
       return false;
@@ -311,8 +345,10 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
     }
     final refreshed = _auth.currentUser ?? user;
 
-    // Hard gate: unverified accounts can never reach a protected dashboard.
-    if (!refreshed.emailVerified) {
+    // Hard gate: unverified email/password accounts can never reach a
+    // protected dashboard. Facebook/Google users authenticated through their
+    // provider, so Firebase's emailVerified flag must not trap them here.
+    if (userNeedsVerification(refreshed)) {
       if (context.mounted) _goToVerification(context);
       return;
     }
@@ -333,6 +369,14 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
       );
       return;
     }
+
+    // Login succeeded and the profile exists: force-register this
+    // device's push token for THIS account (covers role switching on
+    // one phone and tokens the worker cleared as stale). Not awaited
+    // so navigation is never delayed by permission/token work.
+    unawaited(
+      PushNotificationService.instance.registerForCurrentUser(force: true),
+    );
 
     switch (getRoleBasedDestination()) {
       case 'admin_dashboard':
@@ -386,6 +430,8 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
 
   /// Sign out of Firebase and social auth providers, clear local profile, reset session state.
   Future<void> logout() async {
+    // Stop this device receiving the outgoing user's pushes.
+    await PushNotificationService.instance.unregisterCurrentUser();
     try {
       await SocialAuthService.instance.signOut();
     } catch (_) {}
@@ -407,32 +453,41 @@ class AuthService with ChangeNotifier, WidgetsBindingObserver {
   /// Only a signed-in user with an unverified email belongs there. A missing
   /// user means "not signed in" - the normal startup path - never "waiting for
   /// verification".
-  bool get shouldShowVerificationScreen {
-    final user = _auth.currentUser;
-    return needsVerification(
-      hasUser: user != null,
-      emailVerified: user?.emailVerified ?? false,
-    );
-  }
+  bool get shouldShowVerificationScreen =>
+      userNeedsVerification(_auth.currentUser);
+
+  /// Whether [user] must complete email verification before using the app.
+  static bool userNeedsVerification(User? user) => needsVerification(
+    hasUser: user != null,
+    emailVerified: user?.emailVerified ?? false,
+    providerIds:
+        user?.providerData.map((info) => info.providerId) ?? const <String>[],
+  );
 
   /// The verification gate expressed as plain inputs, so the three-way decision
   /// can be unit tested without a live Firebase session.
   ///
-  /// * No user at all        -> false (normal startup, not verification)
-  /// * Signed in, unverified -> true  (waiting for the email link)
-  /// * Signed in, verified   -> false (straight to the role-based dashboard)
+  /// * No user at all                 -> false (normal startup)
+  /// * Password user, unverified      -> true  (waiting for the email link)
+  /// * Facebook/Google user           -> false (provider authenticated them;
+  ///   Firebase may still report emailVerified=false, e.g. for Facebook)
+  /// * Signed in, verified            -> false (role-based dashboard)
   @visibleForTesting
   static bool needsVerification({
     required bool hasUser,
     required bool emailVerified,
-  }) =>
-      hasUser && !emailVerified;
+    Iterable<String> providerIds = const <String>[],
+  }) {
+    if (!hasUser || emailVerified) return false;
+    const socialProviders = {'facebook.com', 'google.com'};
+    return !providerIds.any(socialProviders.contains);
+  }
 
   /// Get the verification status text for display
   String getVerificationStatusText() {
     final user = _auth.currentUser;
     if (user == null) return 'Not logged in';
-    if (user.emailVerified) return 'Email verified';
+    if (!userNeedsVerification(user)) return 'Email verified';
     return 'Email not verified - check your inbox';
   }
 }

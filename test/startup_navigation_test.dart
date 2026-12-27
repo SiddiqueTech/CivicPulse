@@ -68,9 +68,10 @@ void main() {
   tearDown(() {
     // Leave no signed-in user behind for later tests.
     FirebaseAuthPlatform.instance
-        // ignore: invalid_use_of_protected_member
-        .delegateFor(app: FirebaseAuth.instance.app)
-        .currentUser = null;
+            // ignore: invalid_use_of_protected_member
+            .delegateFor(app: FirebaseAuth.instance.app)
+            .currentUser =
+        null;
     UserProfileStore.instance.clearProfile();
   });
 
@@ -91,6 +92,39 @@ void main() {
       expect(
         AuthService.needsVerification(hasUser: true, emailVerified: false),
         isTrue,
+      );
+    });
+
+    test('unverified email/password user IS routed to verification', () {
+      expect(
+        AuthService.needsVerification(
+          hasUser: true,
+          emailVerified: false,
+          providerIds: const ['password'],
+        ),
+        isTrue,
+      );
+    });
+
+    test('unverified Facebook user is NOT trapped in verification', () {
+      expect(
+        AuthService.needsVerification(
+          hasUser: true,
+          emailVerified: false,
+          providerIds: const ['facebook.com'],
+        ),
+        isFalse,
+      );
+    });
+
+    test('unverified Google user is NOT trapped in verification', () {
+      expect(
+        AuthService.needsVerification(
+          hasUser: true,
+          emailVerified: false,
+          providerIds: const ['google.com'],
+        ),
+        isFalse,
       );
     });
 

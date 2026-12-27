@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../../models/department.dart';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -10,6 +11,7 @@ import '../../services/firestore_service.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../shared/dashboard_return.dart';
 import 'accept_reject_task_screen.dart';
 import 'submit_work_verification_screen.dart';
 import 'update_task_status_screen.dart';
@@ -74,19 +76,20 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
         message:
             'Your worker account is awaiting admin approval before viewing '
             'task details.',
-        onBack: () => Navigator.pop(context),
+        onBack: () => returnToDashboard(context),
       );
     }
 
     // Workers can see tasks assigned to them by UID or worker name.
-    final isAssigned = report.assignedTo == currentUid ||
+    final isAssigned =
+        report.assignedTo == currentUid ||
         report.assignedTo == profile.name ||
         report.assignedWorkerName == profile.name;
 
     if (!isAssigned) {
       return _NotAssignedScreen(
         report: report,
-        onBack: () => Navigator.pop(context),
+        onBack: () => returnToDashboard(context),
       );
     }
 
@@ -120,9 +123,9 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
                   Text(
                     report.description,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.textPrimary,
-                        ),
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _DetailRow(
@@ -138,7 +141,9 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
                   _DetailRow(
                     icon: Icons.assignment_outlined,
                     label: 'Department',
-                    value: report.department ?? 'Not assigned',
+                    value: report.department == null
+                        ? 'Not assigned'
+                        : departmentNameFor(report.department),
                   ),
                   _DetailRow(
                     icon: Icons.flag_outlined,
@@ -153,7 +158,8 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
                   _DetailRow(
                     icon: Icons.person_outline,
                     label: 'Assigned To',
-                    value: report.assignedWorkerName ??
+                    value:
+                        report.assignedWorkerName ??
                         report.assignedTo ??
                         'Unassigned',
                   ),
@@ -178,9 +184,7 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       report.completionNote!,
-                      style: TextStyle(
-                        color: context.palette.textSecondary,
-                      ),
+                      style: TextStyle(color: context.palette.textSecondary),
                     ),
                   ],
                 ],
@@ -199,14 +203,14 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
                     child: Text(
                       'Citizen-submitted Photo',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: context.palette.textPrimary,
-                          ),
+                        fontWeight: FontWeight.w800,
+                        color: context.palette.textPrimary,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(16),
                     child: Image.memory(
                       report.photoBytes!,
                       height: 200,
@@ -235,9 +239,9 @@ class WorkerTaskDetailsScreen extends StatelessWidget {
           Text(
             'Status History',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: context.palette.textPrimary,
-                ),
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
           ),
           const SizedBox(height: 10),
           StreamBuilder<QuerySnapshot>(
@@ -309,23 +313,7 @@ class _StatusBadge extends StatelessWidget {
     );
   }
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Assigned':
-        return Colors.amber;
-      case 'Accepted':
-      case 'In progress':
-        return Colors.blue;
-      case 'Submitted for verification':
-        return Colors.orange;
-      case 'Resolved':
-        return Colors.green;
-      case 'Rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
+  Color _statusColor(String status) => AppPalette.light.statusColor(status);
 }
 
 class _DetailRow extends StatelessWidget {
@@ -442,10 +430,7 @@ class _HistoryEntry extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${entry.dateOnly} ${entry.shortTimestamp}${entry.actor != null ? " · ${entry.actor}" : ""}${entry.details != null ? " · ${entry.details}" : ""}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: colors.textMuted,
-                  ),
+                  style: TextStyle(fontSize: 11.5, color: colors.textMuted),
                 ),
               ],
             ),
@@ -472,7 +457,7 @@ class _ActionButtons extends StatelessWidget {
             report.status == 'Rejected') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: ElevatedButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -481,7 +466,10 @@ class _ActionButtons extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.assignment_turned_in),
-              label: const Text('Complete Task & Submit Evidence'),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Complete Task & Submit Evidence'),
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: context.palette.primary,
                 foregroundColor: context.palette.onPrimary,
@@ -493,7 +481,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Assigned') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -510,7 +498,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Accepted' || report.status == 'In progress') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -527,7 +515,7 @@ class _ActionButtons extends StatelessWidget {
         if (report.status == 'Submitted for verification') ...[
           SizedBox(
             width: double.infinity,
-            height: 50,
+            height: 54,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,
@@ -536,7 +524,10 @@ class _ActionButtons extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.fact_check_outlined),
-              label: const Text('Review Submitted Verification Evidence'),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Review Submitted Verification Evidence'),
+              ),
             ),
           ),
         ],
@@ -567,9 +558,7 @@ class _UnauthorizedScreen extends StatelessWidget {
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const ThemeToggleButton(),
-              ],
+              children: [const ThemeToggleButton()],
             ),
             const SizedBox(height: 16),
             Icon(Icons.lock_outline, size: 56, color: colors.error),
@@ -578,9 +567,9 @@ class _UnauthorizedScreen extends StatelessWidget {
               '$role access not authorized',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -591,9 +580,11 @@ class _UnauthorizedScreen extends StatelessWidget {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
-              child:
-                  ElevatedButton(onPressed: onBack, child: const Text('Back')),
+              height: 54,
+              child: ElevatedButton(
+                onPressed: onBack,
+                child: const Text('Back'),
+              ),
             ),
           ],
         ),
@@ -619,9 +610,7 @@ class _NotAssignedScreen extends StatelessWidget {
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const ThemeToggleButton(),
-              ],
+              children: [const ThemeToggleButton()],
             ),
             const SizedBox(height: 16),
             Icon(Icons.person_off_outlined, size: 56, color: colors.error),
@@ -630,9 +619,9 @@ class _NotAssignedScreen extends StatelessWidget {
               'Not assigned to you',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -643,9 +632,11 @@ class _NotAssignedScreen extends StatelessWidget {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
-              child:
-                  ElevatedButton(onPressed: onBack, child: const Text('Back')),
+              height: 54,
+              child: ElevatedButton(
+                onPressed: onBack,
+                child: const Text('Back'),
+              ),
             ),
           ],
         ),

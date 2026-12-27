@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/city_stats.dart';
 import '../../models/local_issue_report.dart';
 import '../../services/demo_civic_store.dart';
 import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/report_filter_bar.dart';
 import 'incident_details_screen.dart';
 
 /// Admin view of all citizen-submitted incidents.
@@ -26,6 +28,17 @@ class _AllReportedIncidentsScreenState
   String _category = 'All';
   String _priority = 'All';
   String _sort = 'Newest first';
+  // Start with the newest 100 reports for speed. "Load more" raises the
+  // limit, so every older report stays reachable (nothing is hidden).
+  int _limit = 100;
+
+  @override
+  void initState() {
+    super.initState();
+    // Rejected reports are deleted from the database; only the count is
+    // kept in Statistics. Clean up any that still exist.
+    FirestoreService.instance.migrateRejectedReportsToCounter();
+  }
 
   @override
   void dispose() {
@@ -55,19 +68,22 @@ class _AllReportedIncidentsScreenState
   LocalIssueReport _reportFromDoc(QueryDocumentSnapshot doc) {
     final data = _safeMap(doc.data());
     final location = _safeMap(data['location']);
-    final assignedWorkerId = _safeString(data['assignedWorkerId']) ??
+    final assignedWorkerId =
+        _safeString(data['assignedWorkerId']) ??
         _safeString(data['assignedTo']);
 
     return LocalIssueReport(
       id: _safeString(data['reportId']) ?? doc.id,
       category: _safeString(data['category']) ?? 'Uncategorized',
       description: _safeString(data['description']) ?? '',
-      address: _safeString(location['address'] ?? data['address']) ??
+      address:
+          _safeString(location['address'] ?? data['address']) ??
           'Address not available',
       createdAt: _safeDate(data['createdAt']),
       status: _safeString(data['status']) ?? 'Reported',
       assignedTo: assignedWorkerId,
-      assignedWorkerName: _safeString(data['assignedWorkerName']) ??
+      assignedWorkerName:
+          _safeString(data['assignedWorkerName']) ??
           (assignedWorkerId != null ? 'Worker' : null),
       department: _safeString(data['departmentId'] ?? data['department']),
       priority: _safeString(data['priority']),
@@ -89,36 +105,54 @@ class _AllReportedIncidentsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('All Reported Incidents'),
-      ),
+      appBar: AppBar(title: const Text('All Reported Incidents')),
       body: SafeArea(
         child: StreamBuilder<QuerySnapshot>(
-          stream: FirestoreService.instance.getAllReports(),
+          stream: FirestoreService.instance.getAllReports(limit: _limit),
           builder: (context, snapshot) {
-            List<LocalIssueReport> allReports = [];
-
-            if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
-              allReports = snapshot.data!.docs.map(_reportFromDoc).toList();
-            } else {
-              allReports = List.from(DemoCivicStore.instance.reports);
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
             }
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    FirestoreService.friendlyError(snapshot.error!),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+
+            final loadedDocs = snapshot.data?.docs ?? const [];
+            final hasMore = loadedDocs.length >= _limit;
+            final allReports = loadedDocs.map(_reportFromDoc).toList();
 
             final categoriesList = DemoCivicStore.instance.categories;
 
             final q = _query.text.toLowerCase();
 
             var reports = allReports.where((r) {
-              final searchMatch = '${r.category} ${r.description} ${r.address} ${r.id}'
-                  .toLowerCase()
-                  .contains(q);
-              final statusMatch = _status == 'All' || r.status == _status;
-              final categoryMatch = _category == 'All' || r.category == _category;
-              final priorityMatch = _priority == 'All' ||
+              final searchMatch =
+                  '${r.category} ${r.description} ${r.address} ${r.id}'
+                      .toLowerCase()
+                      .contains(q);
+              final statusMatch =
+                  _status == 'All' ||
+                  CityStats.normalizeStatus(r.status) == _status;
+              final categoryMatch =
+                  _category == 'All' || r.category == _category;
+              final priorityMatch =
+                  _priority == 'All' ||
                   r.priority == null ||
                   r.priority == _priority;
 
-              return searchMatch && statusMatch && categoryMatch && priorityMatch;
+              return searchMatch &&
+                  statusMatch &&
+                  categoryMatch &&
+                  priorityMatch;
             }).toList();
 
             reports.sort((a, b) {
@@ -136,19 +170,73 @@ class _AllReportedIncidentsScreenState
 
             return Column(
               children: [
-                _FilterBar(
-                  query: _query,
-                  status: _status,
-                  category: _category,
-                  priority: _priority,
-                  sort: _sort,
-                  onStatusChanged: (v) => setState(() => _status = v),
-                  onCategoryChanged: (v) => setState(() => _category = v),
-                  onPriorityChanged: (v) => setState(() => _priority = v),
-                  onSortChanged: (v) => setState(() => _sort = v),
-                  onQueryChanged: (_) => setState(() {}),
-                  categories: categoriesList,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                  child: ReportFilterBar(
+                    searchController: _query,
+                    onSearchChanged: (_) => setState(() {}),
+                    searchHint: 'Search title, category, location',
+                    status: _status,
+                    onStatusChanged: (v) => setState(() => _status = v),
+                    groups: [
+                      ReportFilterGroup(
+                        label: 'Category',
+                        options: ['All', ...categoriesList],
+                        selected: _category,
+                        defaultValue: 'All',
+                      ),
+                      ReportFilterGroup(
+                        label: 'Priority',
+                        options: const [
+                          'All',
+                          'Low',
+                          'Medium',
+                          'High',
+                          'Critical',
+                        ],
+                        selected: _priority,
+                        defaultValue: 'All',
+                      ),
+                      ReportFilterGroup(
+                        label: 'Sort',
+                        options: const [
+                          'Newest first',
+                          'Oldest first',
+                          'Status A-Z',
+                        ],
+                        selected: _sort,
+                        defaultValue: 'Newest first',
+                      ),
+                    ],
+                    onGroupsChanged: (values) => setState(() {
+                      _category = values['Category'] ?? _category;
+                      _priority = values['Priority'] ?? _priority;
+                      _sort = values['Sort'] ?? _sort;
+                    }),
+                  ),
                 ),
+                if (_status == 'Rejected')
+                  StreamBuilder<DocumentSnapshot>(
+                    stream: FirestoreService.instance.getCityStatsStream(),
+                    builder: (context, statsSnap) {
+                      final count = statsSnap.hasData
+                          ? CityStats.fromFirestore(
+                              statsSnap.data!,
+                            ).rejectedCount
+                          : 0;
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                        child: Text(
+                          'Rejected reports are removed from the database. '
+                          'Total rejected so far: $count',
+                          style: TextStyle(
+                            color: context.palette.textMuted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 Expanded(
                   child: reports.isEmpty
                       ? const _EmptyState()
@@ -160,178 +248,32 @@ class _AllReportedIncidentsScreenState
                               _IncidentTile(report: reports[index]),
                         ),
                 ),
+                if (hasMore)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Showing newest $_limit reports. Search/filter '
+                          'applies to loaded reports.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 6),
+                        OutlinedButton.icon(
+                          onPressed: () => setState(() => _limit += 100),
+                          icon: const Icon(Icons.expand_more),
+                          label: const Text('Load more reports'),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             );
           },
         ),
       ),
-    );
-  }
-}
-
-class _FilterBar extends StatelessWidget {
-  final TextEditingController query;
-  final String status;
-  final String category;
-  final String priority;
-  final String sort;
-  final ValueChanged<String> onStatusChanged;
-  final ValueChanged<String> onCategoryChanged;
-  final ValueChanged<String> onPriorityChanged;
-  final ValueChanged<String> onSortChanged;
-  final ValueChanged<String> onQueryChanged;
-  final List<String> categories;
-
-  const _FilterBar({
-    required this.query,
-    required this.status,
-    required this.category,
-    required this.priority,
-    required this.sort,
-    required this.onStatusChanged,
-    required this.onCategoryChanged,
-    required this.onPriorityChanged,
-    required this.onSortChanged,
-    required this.onQueryChanged,
-    required this.categories,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.40,
-      ),
-      child: SingleChildScrollView(
-        child: Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: query,
-                  onChanged: onQueryChanged,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: 'Search title, category, location',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: colors.borderStrong,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _ChoiceChipFilter(
-                      label: 'Status',
-                      value: status,
-                      items: const [
-                        'All',
-                        'Reported',
-                        'Verified',
-                        'Assigned',
-                        'Accepted',
-                        'In progress',
-                        'Submitted for verification',
-                        'Resolved',
-                        'Rejected',
-                      ],
-                      onChanged: onStatusChanged,
-                    ),
-                    _ChoiceChipFilter(
-                      label: 'Category',
-                      value: category,
-                      items: ['All', ...categories],
-                      onChanged: onCategoryChanged,
-                    ),
-                    _ChoiceChipFilter(
-                      label: 'Priority',
-                      value: priority,
-                      items: const [
-                        'All',
-                        'Low',
-                        'Medium',
-                        'High',
-                        'Critical',
-                      ],
-                      onChanged: onPriorityChanged,
-                    ),
-                    _ChoiceChipFilter(
-                      label: 'Sort',
-                      value: sort,
-                      items: const [
-                        'Newest first',
-                        'Oldest first',
-                        'Status A-Z',
-                      ],
-                      onChanged: onSortChanged,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChoiceChipFilter extends StatelessWidget {
-  final String label;
-  final String value;
-  final List<String> items;
-  final ValueChanged<String> onChanged;
-
-  const _ChoiceChipFilter({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: const Icon(
-          Icons.filter_alt_outlined,
-          size: 18,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: colors.borderStrong,
-          ),
-        ),
-      ),
-      items: items
-          .map(
-            (s) => DropdownMenuItem(
-              value: s,
-              child: Text(
-                s,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          )
-          .toList(),
-      onChanged: (v) => onChanged(v ?? value),
     );
   }
 }
@@ -348,7 +290,7 @@ class _IncidentTile extends StatelessWidget {
 
     return Card(
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -356,10 +298,7 @@ class _IncidentTile extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -381,9 +320,7 @@ class _IncidentTile extends StatelessWidget {
                       report.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -397,10 +334,7 @@ class _IncidentTile extends StatelessWidget {
                     ),
                     Text(
                       report.address,
-                      style: TextStyle(
-                        color: colors.textMuted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: colors.textMuted, fontSize: 12),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -409,9 +343,7 @@ class _IncidentTile extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 105,
-                ),
+                constraints: const BoxConstraints(maxWidth: 105),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -442,10 +374,7 @@ class _IncidentTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                    ),
+                    const Icon(Icons.chevron_right, size: 18),
                   ],
                 ),
               ),
@@ -456,26 +385,8 @@ class _IncidentTile extends StatelessWidget {
     );
   }
 
-  Color _statusColor(BuildContext context, String status) {
-    switch (status) {
-      case 'Reported':
-        return Colors.amber;
-      case 'Verified':
-        return Colors.blue;
-      case 'Assigned':
-      case 'Accepted':
-      case 'In progress':
-        return context.palette.info;
-      case 'Submitted for verification':
-        return Colors.orange;
-      case 'Resolved':
-        return context.palette.success;
-      case 'Rejected':
-        return context.palette.error;
-      default:
-        return context.palette.textMuted;
-    }
-  }
+  Color _statusColor(BuildContext context, String status) =>
+      context.palette.statusColor(status);
 }
 
 class _EmptyState extends StatelessWidget {
@@ -483,35 +394,29 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.search_off,
-                size: 56,
-                color: context.palette.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'No matching incidents',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Try adjusting your search or filters.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.palette.textSecondary,
-                ),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.search_off, size: 56, color: context.palette.primary),
+          const SizedBox(height: 16),
+          Text(
+            'No matching incidents',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 8),
+          Text(
+            'Try adjusting your search or filters.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
 }

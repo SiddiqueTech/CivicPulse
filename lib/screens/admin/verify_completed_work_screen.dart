@@ -1,14 +1,15 @@
 import 'dart:typed_data';
+import '../../models/department.dart';
 
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/local_issue_report.dart';
-import '../../models/report_history_entry.dart';
 import '../../services/firestore_service.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../shared/dashboard_return.dart';
 
 /// Admin reviews worker-submitted completion evidence and approves or rejects it.
 /// Approval moves the incident to 'Resolved'. Rejection returns it to
@@ -48,267 +49,211 @@ class _VerifyCompletedWorkScreenState extends State<VerifyCompletedWorkScreen> {
         title: const Text('Verify Completed Work'),
         actions: const [ThemeToggleButton()],
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirestoreService.instance.getHistoryByReport(_reportId),
-        builder: (context, historySnapshot) {
-          // Find the report with matching ID from recent reports stream
-          // or use the provided report directly
-          final report = widget.report;
+      // Live report document: the decision buttons only exist while the
+      // report is still 'Submitted for verification'. Once verified or
+      // sent back, this screen immediately shows the handled state, so
+      // the same work can never be approved/rejected twice.
+      body: StreamBuilder<DocumentSnapshot>(
+        stream: FirestoreService.instance.getReportStream(_reportId),
+        builder: (context, reportSnapshot) {
+          if (reportSnapshot.connectionState == ConnectionState.waiting &&
+              !reportSnapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (reportSnapshot.hasError) {
+            return Center(
+              child: Text(
+                FirestoreService.friendlyError(reportSnapshot.error!),
+              ),
+            );
+          }
+          if (!reportSnapshot.hasData || !reportSnapshot.data!.exists) {
+            return const Center(child: Text('Report not found'));
+          }
 
-          if (report.status != 'Submitted for verification') {
+          final doc = reportSnapshot.data!;
+          final raw = doc.data();
+          // Safe map access: a missing 'priority' (or any field) must not
+          // throw "Bad state: field does not exist".
+          final current = LocalIssueReport.fromMap(
+            doc.id,
+            raw is Map<String, dynamic> ? raw : <String, dynamic>{},
+          );
+
+          if (current.status != 'Submitted for verification') {
             return _WrongStateScreen(
-              currentStatus: report.status,
-              onBack: () => Navigator.pop(context),
+              currentStatus: current.status,
+              onBack: () => returnToDashboard(context),
             );
           }
 
-          // Get reports stream for this specific report
-          return StreamBuilder<QuerySnapshot>(
-            stream: FirestoreService.instance.getAllReports(),
-            builder: (context, reportSnapshot) {
-              if (reportSnapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (!reportSnapshot.hasData ||
-                  reportSnapshot.data!.docs.isEmpty) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              final reports = reportSnapshot.data!.docs
-                  .map(
-                    (doc) => LocalIssueReport(
-                      id: doc['reportId'] ?? doc.id,
-                      category: doc['category'] ?? '',
-                      description: doc['description'] ?? '',
-                      address:
-                          doc['location']?['address'] ?? doc['address'] ?? '',
-                      createdAt: (doc['createdAt'] as dynamic).toDate(),
-                      status: doc['status'] ?? 'Reported',
-                      assignedTo: doc['assignedWorkerId'],
-                      assignedWorkerName: doc['assignedWorkerId'] != null
-                          ? 'Worker'
-                          : null,
-                      department: doc['departmentId'] ?? doc['department'],
-                      priority: doc['priority'],
-                      completionNote: doc['completedAt'] != null
-                          ? 'Completed'
-                          : null,
-                      beforePhotoBytes: null,
-                      afterPhotoBytes: null,
-                      photoBytes: null,
-                      completedAt: doc['completedAt'] != null
-                          ? (doc['completedAt'] as dynamic).toDate()
-                          : null,
-                      verifiedBy: doc['verifiedBy'],
-                      verifiedAt: doc['verifiedAt'] != null
-                          ? (doc['verifiedAt'] as dynamic).toDate()
-                          : null,
-                      rejectionReason: doc['rejectionReason'],
-                      citizenName: doc['citizenName'],
-                      citizenEmail: doc['citizenEmail'],
-                      citizenId: doc['citizenId'],
-                      history:
-                          (doc['history'] as List<dynamic>?)
-                              ?.map(
-                                (h) => ReportHistoryEntry(
-                                  action: h['action'] ?? '',
-                                  timestamp:
-                                      (h['createdAt'] as dynamic?)?.toDate() ??
-                                      DateTime.now(),
-                                  actor: h['actor'] ?? '',
-                                  details: h['details'] ?? '',
-                                  reportId: h['reportId'] ?? '',
-                                ),
-                              )
-                              .toList() ??
-                          const [],
-                    ),
-                  )
-                  .where((r) => r.id == _reportId)
-                  .toList();
-
-              if (reports.isEmpty) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              final current = reports.first;
-
-              return ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Submitted Work Review',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1,
-                              color: context.palette.primary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            current.description,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: context.palette.textPrimary,
-                                ),
-                          ),
-                          const SizedBox(height: 12),
-                          _DetailRow(
-                            icon: Icons.category_outlined,
-                            label: 'Category',
-                            value: current.category,
-                          ),
-                          _DetailRow(
-                            icon: Icons.location_on_outlined,
-                            label: 'Location',
-                            value: current.address,
-                          ),
-                          _DetailRow(
-                            icon: Icons.person_outline,
-                            label: 'Worker',
-                            value:
-                                current.assignedWorkerName ??
-                                current.assignedTo ??
-                                'Unassigned',
-                          ),
-                          _DetailRow(
-                            icon: Icons.work_outline,
-                            label: 'Department',
-                            value: current.department ?? 'Not assigned',
-                          ),
-                          _DetailRow(
-                            icon: Icons.event_outlined,
-                            label: 'Submitted At',
-                            value: current.completedAt != null
-                                ? _formatDate(current.completedAt!)
-                                : 'Not set',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (current.completionNote != null) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Worker Completion Note',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1,
-                                color: context.palette.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              current.completionNote!,
-                              style: TextStyle(
-                                color: context.palette.textSecondary,
-                              ),
-                            ),
-                          ],
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Submitted Work Review',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                          color: context.palette.primary,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (current.beforePhotoBytes != null) ...[
-                    _EvidenceCard(
-                      label: 'Before Work Photo',
-                      imageBytes: current.beforePhotoBytes!,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (current.afterPhotoBytes != null) ...[
-                    _EvidenceCard(
-                      label: 'After Work Photo',
-                      imageBytes: current.afterPhotoBytes!,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  const _StepLabel('Admin Decision'),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton.icon(
-                      onPressed: _processing ? null : () => _approve(current),
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: const Text('Approve Completed Work'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: _processing
-                          ? null
-                          : () => _showRejectDialog(current),
-                      icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('Reject & Request Correction'),
-                    ),
-                  ),
-                  if (current.rejectionReason != null) ...[
-                    const SizedBox(height: 16),
-                    Card(
-                      color: context.palette.errorContainer.withValues(
-                        alpha: 0.4,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Previous Rejection Reason',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1,
-                                color: context.palette.error,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              current.rejectionReason!,
-                              style: TextStyle(
-                                color: context.palette.textSecondary,
-                              ),
-                            ),
-                          ],
+                      const SizedBox(height: 8),
+                      Text(
+                        current.description,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
                         ),
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 22),
-                  _InfoBox(
-                    title: 'Verification rules',
-                    icon: Icons.info_outline,
-                    color: context.palette.info,
-                    children: const [
-                      'Approving marks the incident as "Resolved".',
-                      'Rejecting returns the task to "In progress" for the worker to correct.',
-                      'Work cannot be resolved without Admin verification.',
-                      'All decisions are recorded in the incident history.',
+                      const SizedBox(height: 12),
+                      _DetailRow(
+                        icon: Icons.category_outlined,
+                        label: 'Category',
+                        value: current.category,
+                      ),
+                      _DetailRow(
+                        icon: Icons.location_on_outlined,
+                        label: 'Location',
+                        value: current.address,
+                      ),
+                      _DetailRow(
+                        icon: Icons.person_outline,
+                        label: 'Worker',
+                        value:
+                            current.assignedWorkerName ??
+                            current.assignedTo ??
+                            'Unassigned',
+                      ),
+                      _DetailRow(
+                        icon: Icons.work_outline,
+                        label: 'Department',
+                        value: current.department == null
+                            ? 'Not assigned'
+                            : departmentNameFor(current.department),
+                      ),
+                      _DetailRow(
+                        icon: Icons.event_outlined,
+                        label: 'Submitted At',
+                        value: current.completedAt != null
+                            ? _formatDate(current.completedAt!)
+                            : 'Not set',
+                      ),
                     ],
                   ),
-                ],
-              );
-            },
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (current.completionNote != null) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Worker Completion Note',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1,
+                            color: context.palette.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          current.completionNote!,
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (current.beforePhotoBytes != null) ...[
+                _EvidenceCard(
+                  label: 'Before Work Photo',
+                  imageBytes: current.beforePhotoBytes!,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (current.afterPhotoBytes != null) ...[
+                _EvidenceCard(
+                  label: 'After Work Photo',
+                  imageBytes: current.afterPhotoBytes!,
+                ),
+                const SizedBox(height: 12),
+              ],
+              const _StepLabel('Admin Decision'),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: _processing ? null : () => _approve(current),
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Approve Completed Work'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: _processing
+                      ? null
+                      : () => _showRejectDialog(current),
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Reject & Request Correction'),
+                  ),
+                ),
+              ),
+              if (current.rejectionReason != null) ...[
+                const SizedBox(height: 16),
+                Card(
+                  color: context.palette.errorContainer.withValues(alpha: 0.4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Previous Rejection Reason',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1,
+                            color: context.palette.error,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          current.rejectionReason!,
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
           );
         },
       ),
@@ -355,22 +300,30 @@ class _VerifyCompletedWorkScreenState extends State<VerifyCompletedWorkScreen> {
   }
 
   Future<void> _approve(LocalIssueReport report) async {
+    if (_processing) return;
     setState(() => _processing = true);
-    // Use Firestore transaction to update report status and add history
-    await FirestoreService.instance.updateReportStatus(
-      reportId: report.id,
-      newStatus: 'Resolved',
-      changedByUid: FirebaseAuth.instance.currentUser!.uid,
-      changedByName: FirebaseAuth.instance.currentUser!.displayName ?? 'Admin',
-    );
-    if (!mounted) return;
-    setState(() => _processing = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Work approved — incident marked as Resolved.'),
-      ),
-    );
-    Navigator.pop(context);
+    try {
+      await FirestoreService.instance.updateReportStatus(
+        reportId: report.id,
+        newStatus: 'Resolved',
+        changedByUid: FirebaseAuth.instance.currentUser!.uid,
+        changedByName:
+            FirebaseAuth.instance.currentUser!.displayName ?? 'Admin',
+        note: 'Work approved by admin. Incident resolved.',
+      );
+      if (!mounted) return;
+      returnToDashboard(
+        context,
+        message: 'Work approved — incident marked as Resolved.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
   }
 
   Future<void> _reject(LocalIssueReport report) async {
@@ -381,20 +334,27 @@ class _VerifyCompletedWorkScreenState extends State<VerifyCompletedWorkScreen> {
       );
       return;
     }
+    if (_processing) return;
     setState(() => _processing = true);
-    // Use Firestore transaction to update report status and add history
-    await FirestoreService.instance.updateReportStatus(
-      reportId: report.id,
-      newStatus: 'In progress',
-      changedByUid: FirebaseAuth.instance.currentUser!.uid,
-      changedByName: FirebaseAuth.instance.currentUser!.displayName ?? 'Admin',
-    );
-    if (!mounted) return;
-    setState(() => _processing = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Work rejected: $reason. Returned to worker.')),
-    );
-    Navigator.pop(context);
+    try {
+      await FirestoreService.instance.updateReportStatus(
+        reportId: report.id,
+        newStatus: 'In progress',
+        changedByUid: FirebaseAuth.instance.currentUser!.uid,
+        changedByName:
+            FirebaseAuth.instance.currentUser!.displayName ?? 'Admin',
+        note: 'Work sent back to worker. Reason: $reason',
+      );
+      if (!mounted) return;
+      returnToDashboard(context, message: 'Work sent back to worker: $reason');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirestoreService.friendlyError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
   }
 
   String _formatDate(DateTime dt) =>
@@ -522,62 +482,6 @@ class _StepLabel extends StatelessWidget {
   }
 }
 
-class _InfoBox extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final Color color;
-  final List<String> children;
-
-  const _InfoBox({
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.children,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ...children.map(
-              (c) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  '• $c',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: colors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _WrongStateScreen extends StatelessWidget {
   final String currentStatus;
   final VoidCallback onBack;
@@ -612,7 +516,7 @@ class _WrongStateScreen extends StatelessWidget {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 54,
               child: ElevatedButton(
                 onPressed: onBack,
                 child: const Text('Back'),

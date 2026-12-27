@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -8,6 +7,8 @@ import '../../services/user_profile_store.dart';
 import '../../services/firestore_service.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/profile_photo_picker.dart';
 import '../auth/login_screen.dart';
 
 class WorkerProfileScreen extends StatefulWidget {
@@ -18,8 +19,6 @@ class WorkerProfileScreen extends StatefulWidget {
 }
 
 class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
-  final ImagePicker _picker = ImagePicker();
-
   DateTime _safeDate(dynamic value) {
     if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
@@ -43,27 +42,32 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     final data = _safeMap(doc.data());
     final location = _safeMap(data['location']);
     final assignedWorkerId =
-        _safeString(data['assignedWorkerId']) ?? _safeString(data['assignedTo']);
+        _safeString(data['assignedWorkerId']) ??
+        _safeString(data['assignedTo']);
 
     return LocalIssueReport(
       id: _safeString(data['reportId']) ?? doc.id,
       category: _safeString(data['category']) ?? 'Uncategorized',
       description: _safeString(data['description']) ?? '',
-      address: _safeString(location['address'] ?? data['address']) ??
+      address:
+          _safeString(location['address'] ?? data['address']) ??
           'Address not available',
       createdAt: _safeDate(data['createdAt']),
       status: _safeString(data['status']) ?? 'Reported',
       assignedTo: assignedWorkerId,
-      assignedWorkerName: _safeString(data['assignedWorkerName']) ??
+      assignedWorkerName:
+          _safeString(data['assignedWorkerName']) ??
           (assignedWorkerId != null ? 'Worker' : null),
       department: _safeString(data['departmentId'] ?? data['department']),
       priority: _safeString(data['priority']),
       completionNote: _safeString(data['completionNote']),
-      completedAt:
-          data['completedAt'] != null ? _safeDate(data['completedAt']) : null,
+      completedAt: data['completedAt'] != null
+          ? _safeDate(data['completedAt'])
+          : null,
       verifiedBy: _safeString(data['verifiedBy']),
-      verifiedAt:
-          data['verifiedAt'] != null ? _safeDate(data['verifiedAt']) : null,
+      verifiedAt: data['verifiedAt'] != null
+          ? _safeDate(data['verifiedAt'])
+          : null,
       rejectionReason: _safeString(data['rejectionReason']),
       citizenName: _safeString(data['citizenName']),
       citizenEmail: _safeString(data['citizenEmail']),
@@ -71,108 +75,9 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     );
   }
 
-  Future<void> _pickFromGallery() async {
-    try {
-      final XFile? image =
-          await _picker.pickImage(source: ImageSource.gallery);
-
-      if (image == null) return;
-
-      final bytes = await image.readAsBytes();
-
-      if (!mounted) return;
-
-      UserProfileStore.instance.updateProfile(imageBytes: bytes);
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not select image: $e')),
-      );
-    }
-  }
-
-  Future<void> _pickFromCamera() async {
-    try {
-      final XFile? image =
-          await _picker.pickImage(source: ImageSource.camera);
-
-      if (image == null) return;
-
-      final bytes = await image.readAsBytes();
-
-      if (!mounted) return;
-
-      UserProfileStore.instance.updateProfile(imageBytes: bytes);
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open camera: $e')),
-      );
-    }
-  }
-
-  void _removePhoto() {
-    UserProfileStore.instance.updateProfile(clearImage: true);
-  }
-
-  void _showPhotoOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        final colors = context.palette;
-
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.photo_library_outlined,
-                    color: colors.primary,
-                  ),
-                  title: const Text('Pick from Gallery'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickFromGallery();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(
-                    Icons.camera_alt_outlined,
-                    color: colors.primary,
-                  ),
-                  title: const Text('Take from Camera'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickFromCamera();
-                  },
-                ),
-                if (UserProfileStore.instance.profile.imageBytes != null)
-                  ListTile(
-                    leading: Icon(
-                      Icons.delete_outline,
-                      color: colors.error,
-                    ),
-                    title: const Text('Remove Photo'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _removePhoto();
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  // Photo changes persist to Firestore and sync everywhere; removing
+  // the uploaded photo falls back to initials (never the Admin photo).
+  Future<void> _showPhotoOptions() => changeOwnProfilePhoto(context);
 
   Future<void> _logout() async {
     final shouldLogout = await showDialog<bool>(
@@ -202,17 +107,15 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
 
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (_) => const LoginScreen(),
-        ),
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
         (route) => false,
       );
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Logout failed: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Logout failed: $e')));
     }
   }
 
@@ -287,13 +190,10 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        CircleAvatar(
+                        ProfileAvatar.fromProfile(
+                          profile,
                           radius: 44,
-                          backgroundColor:
-                              context.palette.primaryContainer,
-                          backgroundImage: profile.imageBytes != null
-                              ? MemoryImage(profile.imageBytes!)
-                              : const AssetImage('assets/profile.jpg'),
+                          backgroundColor: context.palette.primaryContainer,
                         ),
                         Positioned(
                           bottom: 0,
@@ -334,7 +234,7 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Worker · ${profile.department ?? 'Department not assigned'}',
+                    profile.department ?? 'Department not assigned',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: context.palette.textSecondary,
@@ -346,34 +246,32 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                   Text(
                     'Completed Task History',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: context.palette.textPrimary,
-                        ),
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   if (completedTasks.isEmpty)
                     const _EmptyState(
                       icon: Icons.task_outlined,
                       title: 'No completed tasks yet',
-                      detail:
-                          'Completed and verified tasks will appear here.',
+                      detail: 'Completed and verified tasks will appear here.',
                     )
                   else
-                    ...completedTasks
-                        .map((report) => _HistoryTile(report: report)),
+                    ...completedTasks.map(
+                      (report) => _HistoryTile(report: report),
+                    ),
                   const SizedBox(height: 22),
                   SizedBox(
                     width: double.infinity,
-                    height: 50,
+                    height: 54,
                     child: OutlinedButton.icon(
                       onPressed: _logout,
                       icon: const Icon(Icons.logout),
                       label: const Text('Logout'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: context.palette.error,
-                        side: BorderSide(
-                          color: context.palette.error,
-                        ),
+                        side: BorderSide(color: context.palette.error),
                       ),
                     ),
                   ),
@@ -400,19 +298,15 @@ class _NotAuthorizedScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.lock_outline,
-              size: 56,
-              color: colors.error,
-            ),
+            Icon(Icons.lock_outline, size: 56, color: colors.error),
             const SizedBox(height: 16),
             Text(
               'Worker access not authorized',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -440,36 +334,30 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 48,
-                color: context.palette.primary,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: context.palette.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                detail,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.palette.textSecondary,
-                ),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48, color: context.palette.primary),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 6),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _HistoryTile extends StatelessWidget {
@@ -486,11 +374,7 @@ class _HistoryTile extends StatelessWidget {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: colors.successContainer,
-          child: const Icon(
-            Icons.check_circle,
-            color: Colors.green,
-            size: 20,
-          ),
+          child: const Icon(Icons.check_circle, color: Colors.green, size: 20),
         ),
         title: Text(
           report.description,
@@ -504,27 +388,18 @@ class _HistoryTile extends StatelessWidget {
           children: [
             Text(
               '${report.id} · ${report.category}',
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 12.5,
-              ),
+              style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
             ),
             if (report.completionNote != null)
               Text(
                 report.completionNote!,
-                style: TextStyle(
-                  color: colors.textMuted,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: colors.textMuted, fontSize: 12),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
           ],
         ),
-        trailing: const Icon(
-          Icons.check_circle,
-          color: Colors.green,
-        ),
+        trailing: const Icon(Icons.check_circle, color: Colors.green),
       ),
     );
   }

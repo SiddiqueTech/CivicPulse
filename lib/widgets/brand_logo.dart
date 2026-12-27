@@ -6,7 +6,7 @@ class BrandLogo extends StatelessWidget {
   final double iconSize;
   final double fontSize;
 
-  /// Used only on the fixed deep-teal splash cover.
+  /// Used only on the fixed royal-blue splash cover.
   final bool light;
 
   const BrandLogo({
@@ -18,11 +18,14 @@ class BrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = light ? Colors.white : context.palette.textPrimary;
+    final palette = context.palette;
+    final color = light ? Colors.white : palette.textPrimary;
+    // Royal-blue pin beside the navy wordmark (white on the splash cover).
+    final iconColor = light ? Colors.white : palette.primary;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.location_on_outlined, color: color, size: iconSize),
+        Icon(Icons.location_on_outlined, color: iconColor, size: iconSize),
         const SizedBox(width: 6),
         Text(
           'CivicPulse',

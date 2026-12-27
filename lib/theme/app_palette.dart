@@ -136,93 +136,136 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color shadow;
   final Color onSurface;
 
-  /// Light theme: calm civic teal on clean paper-like surfaces.
+  /// Sky-blue accent used for highlights and hero gradients (Theme 4).
+  Color get accent => brightness == Brightness.dark
+      ? const Color(0xFF38BDF8)
+      : const Color(0xFF0284C7);
+
+  /// Amber used for priority / attention states.
+  Color get priority => brightness == Brightness.dark
+      ? const Color(0xFFFBBF24)
+      : const Color(0xFFF59E0B);
+
+  /// One consistent colour per report status, used by every role so a
+  /// status never changes meaning between screens:
+  /// Reported amber, Pending blue, Verified/Under Review sky, Assigned
+  /// violet, Accepted/In Progress amber, Submitted for verification orange,
+  /// Resolved/Completed green, Rejected red.
+  Color statusColor(String status) {
+    final dark = brightness == Brightness.dark;
+    switch (status.trim().toLowerCase()) {
+      case 'reported':
+        return dark ? const Color(0xFFFCD34D) : const Color(0xFF92400E);
+      case 'pending':
+        return dark ? const Color(0xFF7FB3FF) : const Color(0xFF0B4FD6);
+      case 'verified':
+      case 'under review':
+        return dark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1);
+      case 'assigned':
+        return dark ? const Color(0xFFC4B5FD) : const Color(0xFF7C3AED);
+      case 'accepted':
+      case 'in progress':
+        return dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+      case 'submitted for verification':
+        return dark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
+      case 'resolved':
+      case 'completed':
+        return dark ? const Color(0xFF4ADE80) : const Color(0xFF047857);
+      case 'rejected':
+        return dark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626);
+      default:
+        return textMuted;
+    }
+  }
+
+  /// Light theme (Theme 4): royal blue + white, sky accents, navy text,
+  /// clean municipal professional. White app bar with navy foreground.
   static const AppPalette light = AppPalette(
     brightness: Brightness.light,
-    onSurface: Color(0xFF122A2E),
-    background: Color(0xFFF5F7F8),
+    onSurface: Color(0xFF0A1F44),
+    background: Color(0xFFF5F8FE),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFEDF3F3),
+    surfaceAlt: Color(0xFFE8F0FE),
     surfaceElevated: Color(0xFFFFFFFF),
-    textPrimary: Color(0xFF122A2E),
-    textSecondary: Color(0xFF425B60),
-    textMuted: Color(0xFF5C7377),
-    border: Color(0xFFD9E2E3),
-    borderStrong: Color(0xFF70878A),
-    divider: Color(0xFFD9E2E3),
-    primary: Color(0xFF0B4F55),
+    textPrimary: Color(0xFF0A1F44),
+    textSecondary: Color(0xFF334E7A),
+    textMuted: Color(0xFF52688C),
+    border: Color(0xFFD7E3F5),
+    borderStrong: Color(0xFF6E87AC),
+    divider: Color(0xFFD7E3F5),
+    primary: Color(0xFF0B4FD6),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFD9EEEC),
-    onPrimaryContainer: Color(0xFF073B3F),
-    success: Color(0xFF146C43),
-    successContainer: Color(0xFFD7F2E3),
-    onSuccessContainer: Color(0xFF063B22),
-    warning: Color(0xFF8A5300),
-    warningContainer: Color(0xFFFFF0D1),
+    primaryContainer: Color(0xFFDCE9FD),
+    onPrimaryContainer: Color(0xFF0A2A6B),
+    success: Color(0xFF047857),
+    successContainer: Color(0xFFD1FAE5),
+    onSuccessContainer: Color(0xFF053B2A),
+    warning: Color(0xFFB45309),
+    warningContainer: Color(0xFFFEF3C7),
     onWarningContainer: Color(0xFF4A2C00),
     error: Color(0xFFB3261E),
     errorContainer: Color(0xFFFCE4E2),
     onErrorContainer: Color(0xFF601410),
-    info: Color(0xFF1A56DB),
-    infoContainer: Color(0xFFE0E9FF),
-    onInfoContainer: Color(0xFF102A66),
-    inputFill: Color(0xFFFFFFFF),
-    disabled: Color(0xFFE4EAEB),
-    disabledText: Color(0xFF6B7F83),
-    appBarBackground: Color(0xFF0B4F55),
-    appBarForeground: Color(0xFFFFFFFF),
+    info: Color(0xFF0369A1),
+    infoContainer: Color(0xFFE0F2FE),
+    onInfoContainer: Color(0xFF0A2A6B),
+    inputFill: Color(0xFFEEF4FD),
+    disabled: Color(0xFFE2E8F2),
+    disabledText: Color(0xFF5B7299),
+    appBarBackground: Color(0xFFFFFFFF),
+    appBarForeground: Color(0xFF0A1F44),
     navBackground: Color(0xFFFFFFFF),
-    navIndicator: Color(0xFFD9EEEC),
-    navSelected: Color(0xFF0B4F55),
-    navUnselected: Color(0xFF5C7377),
-    navBorder: Color(0xFFD9E2E3),
-    snackbarBackground: Color(0xFF173238),
-    snackbarText: Color(0xFFF5F7F8),
-    shadow: Color(0x1A0B1F22),
+    navIndicator: Color(0xFFDCE9FD),
+    navSelected: Color(0xFF0B4FD6),
+    navUnselected: Color(0xFF52688C),
+    navBorder: Color(0xFFD7E3F5),
+    snackbarBackground: Color(0xFF0A1F44),
+    snackbarText: Color(0xFFF5F8FE),
+    shadow: Color(0x1F0B2E5E),
   );
 
-  /// Dark theme: layered slate-teal surfaces with a bright, legible accent.
+  /// Dark theme (Theme 4): deep navy surfaces with bright royal/sky accents.
   static const AppPalette dark = AppPalette(
     brightness: Brightness.dark,
-    onSurface: Color(0xFFF1F6F8),
-    background: Color(0xFF0E1418),
-    surface: Color(0xFF161E24),
-    surfaceAlt: Color(0xFF1D2830),
-    surfaceElevated: Color(0xFF1B242C),
-    textPrimary: Color(0xFFF1F6F8),
-    textSecondary: Color(0xFFC2CFD6),
-    textMuted: Color(0xFF9FB0B9),
-    border: Color(0xFF34444E),
-    borderStrong: Color(0xFF5B7180),
-    divider: Color(0xFF2B3942),
-    primary: Color(0xFF74D9CE),
-    onPrimary: Color(0xFF042A2C),
-    primaryContainer: Color(0xFF1D3E40),
-    onPrimaryContainer: Color(0xFFB9F3EC),
-    success: Color(0xFF5FE39A),
-    successContainer: Color(0xFF123D2A),
-    onSuccessContainer: Color(0xFFB7F5D2),
+    onSurface: Color(0xFFEAF1FE),
+    background: Color(0xFF071633),
+    surface: Color(0xFF0A1F44),
+    surfaceAlt: Color(0xFF10264F),
+    surfaceElevated: Color(0xFF0E2450),
+    textPrimary: Color(0xFFF2F7FF),
+    textSecondary: Color(0xFFC3D2EC),
+    textMuted: Color(0xFF9DB1D1),
+    border: Color(0xFF1E3A6E),
+    borderStrong: Color(0xFF4A6FA5),
+    divider: Color(0xFF1A3464),
+    primary: Color(0xFF4D8DFF),
+    onPrimary: Color(0xFF04122E),
+    primaryContainer: Color(0xFF12306E),
+    onPrimaryContainer: Color(0xFFC7DCFF),
+    success: Color(0xFF4ADE80),
+    successContainer: Color(0xFF0F3524),
+    onSuccessContainer: Color(0xFFB9F6CF),
     warning: Color(0xFFF7C45B),
     warningContainer: Color(0xFF42320E),
     onWarningContainer: Color(0xFFFFE6AE),
     error: Color(0xFFFF8F87),
     errorContainer: Color(0xFF4A1F1E),
     onErrorContainer: Color(0xFFFFD9D5),
-    info: Color(0xFF9DBBFF),
-    infoContainer: Color(0xFF1B2B52),
-    onInfoContainer: Color(0xFFD9E2FF),
-    inputFill: Color(0xFF161E24),
-    disabled: Color(0xFF26323A),
-    disabledText: Color(0xFF8A9CA6),
-    appBarBackground: Color(0xFF161E24),
-    appBarForeground: Color(0xFFF1F6F8),
-    navBackground: Color(0xFF161E24),
-    navIndicator: Color(0xFF1D3E40),
-    navSelected: Color(0xFF74D9CE),
-    navUnselected: Color(0xFF9FB0B9),
-    navBorder: Color(0xFF2B3942),
-    snackbarBackground: Color(0xFFE7EEF2),
-    snackbarText: Color(0xFF10272B),
+    info: Color(0xFF38BDF8),
+    infoContainer: Color(0xFF0C2E4A),
+    onInfoContainer: Color(0xFFBAE6FD),
+    inputFill: Color(0xFF0A1F44),
+    disabled: Color(0xFF1C2F52),
+    disabledText: Color(0xFF8FA5C4),
+    appBarBackground: Color(0xFF0A1F44),
+    appBarForeground: Color(0xFFF2F7FF),
+    navBackground: Color(0xFF0A1F44),
+    navIndicator: Color(0xFF12306E),
+    navSelected: Color(0xFF6FA8FF),
+    navUnselected: Color(0xFF9DB1D1),
+    navBorder: Color(0xFF1A3464),
+    snackbarBackground: Color(0xFFEAF1FE),
+    snackbarText: Color(0xFF0A1F44),
     shadow: Color(0x66000000),
   );
 
