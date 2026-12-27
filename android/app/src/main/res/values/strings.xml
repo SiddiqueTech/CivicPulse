@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CivicPulse</string>
+    <!-- ============================================================
+         FACEBOOK LOGIN SETUP — SIRF YE 3 LINES CHANGE KARNI HAIN
+         Poora tareeqa project ki FACEBOOK-SETUP.md file mein hai.
+         1) facebook_app_id: Meta app ki App ID (sirf numbers)
+         2) facebook_client_token: Meta app ka Client Token
+         3) fb_login_protocol_scheme: "fb" + App ID (masalan fb1234567890)
+         ============================================================ -->
+    <string name="facebook_app_id">1069868336158105</string>
+    <string name="facebook_client_token">3b75ac1cf998aba67fc64904d57f998c</string>
+    <string name="fb_login_protocol_scheme">fb1069868336158105</string>
+</resources>

@@ -1,0 +1,1017 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../models/city_stats.dart';
+import '../../models/local_issue_report.dart';
+import '../../services/user_profile_store.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/stat_card.dart';
+import '../../widgets/app_drawer.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/theme_toggle_button.dart';
+import '../settings/settings_screen.dart';
+import '../shared/app_screens.dart';
+import '../shared/dashboard_return.dart';
+import '../auth/login_screen.dart';
+import 'category_screen.dart';
+
+class CitizenDashboardScreen extends StatefulWidget {
+  const CitizenDashboardScreen({super.key});
+
+  @override
+  State<CitizenDashboardScreen> createState() => _CitizenDashboardScreenState();
+}
+
+class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
+    with SingleTickerProviderStateMixin {
+  int selectedTab = 0;
+
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  late AnimationController _drawerController;
+
+  bool _drawerOpen = false;
+
+  StreamSubscription<QuerySnapshot>? _reportsSubscription;
+
+  StreamSubscription<DocumentSnapshot>? _cityStatsSubscription;
+
+  final List<LocalIssueReport> _reports = [];
+
+  CityStats _cityStats = CityStats.empty();
+
+  bool _isCityStatsLoading = true;
+
+  bool _cityStatsExists = false;
+
+  String? _cityStatsError;
+
+  bool _hasStreamError = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _drawerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    );
+
+    dashboardHomeSignal.addListener(_goHomeTab);
+    _initFirestoreListener();
+  }
+
+  void _goHomeTab() {
+    if (mounted && selectedTab != 0) {
+      setState(() => selectedTab = 0);
+    }
+  }
+
+  void _initFirestoreListener() {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      debugPrint(
+        'Citizen dashboard: no authenticated user; '
+        'report listener not started.',
+      );
+      return;
+    }
+
+    _reportsSubscription = FirestoreService.instance
+        .getReportsByCitizen(user.uid)
+        .listen(
+          (snapshot) {
+            if (!mounted) return;
+
+            final reports = <LocalIssueReport>[];
+
+            // Parse each document independently.
+            // One malformed document must not prevent other
+            // valid citizen reports from appearing.
+            for (final doc in snapshot.docs) {
+              try {
+                reports.add(
+                  LocalIssueReport.fromFirestore(doc, citizenId: user.uid),
+                );
+              } catch (error, stackTrace) {
+                debugPrint(
+                  'Skipping malformed report document '
+                  '${doc.id}: $error',
+                );
+
+                debugPrint('$stackTrace');
+              }
+            }
+
+            reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+            if (!mounted) return;
+
+            setState(() {
+              _hasStreamError = false;
+
+              _reports
+                ..clear()
+                ..addAll(reports);
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('Citizen reports Firestore stream error: $error');
+
+            debugPrint('$stackTrace');
+
+            if (!mounted) return;
+
+            setState(() {
+              _hasStreamError = true;
+            });
+          },
+        );
+
+    _cityStatsSubscription = FirestoreService.instance
+        .getCityStatsStream()
+        .listen(
+          (docSnapshot) {
+            if (!mounted) return;
+
+            if (!docSnapshot.exists) {
+              setState(() {
+                _cityStats = CityStats.empty();
+                _cityStatsExists = false;
+                _isCityStatsLoading = false;
+                _cityStatsError = null;
+              });
+              return;
+            }
+
+            final raw = docSnapshot.data();
+            final data = raw is Map<String, dynamic>
+                ? raw
+                : raw is Map
+                ? Map<String, dynamic>.from(raw)
+                : <String, dynamic>{};
+            final stats = CityStats.fromMap(data);
+            final hasTimestamp = data['updatedAt'] != null;
+
+            if (!hasTimestamp || !stats.hasValidOverviewTotal) {
+              setState(() {
+                _cityStats = CityStats.empty();
+                _cityStatsExists = false;
+                _isCityStatsLoading = false;
+                _cityStatsError =
+                    'City-wide statistics are unavailable or out of date.';
+              });
+              return;
+            }
+
+            setState(() {
+              _cityStats = stats;
+              _cityStatsExists = true;
+              _isCityStatsLoading = false;
+              _cityStatsError = null;
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('City overview stats stream error: $error');
+
+            debugPrint('$stackTrace');
+
+            if (!mounted) return;
+
+            setState(() {
+              _isCityStatsLoading = false;
+              _cityStatsError =
+                  'Unable to load city-wide statistics. Please try again later.';
+            });
+          },
+        );
+  }
+
+  @override
+  void dispose() {
+    dashboardHomeSignal.removeListener(_goHomeTab);
+    _reportsSubscription?.cancel();
+    _cityStatsSubscription?.cancel();
+    _drawerController.dispose();
+
+    super.dispose();
+  }
+
+  void _toggleDrawer() {
+    if (_drawerOpen) {
+      _drawerController.reverse();
+
+      setState(() {
+        _drawerOpen = false;
+      });
+    } else {
+      _drawerController.forward();
+
+      setState(() {
+        _drawerOpen = true;
+      });
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    _toggleDrawer();
+
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout == true && mounted) {
+      await AuthService.instance.logout();
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      key: _scaffoldKey,
+
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Menu',
+          icon: AnimatedIcon(
+            icon: AnimatedIcons.menu_close,
+            progress: _drawerController,
+          ),
+          onPressed: _toggleDrawer,
+        ),
+        title: const Text('CivicPulse'),
+        actions: [
+          const ThemeToggleButton(),
+          Stack(
+            children: [
+              IconButton(
+                tooltip: 'Notifications',
+                onPressed: () {
+                  _open(const NotificationsScreen());
+                },
+                icon: const Icon(Icons.notifications_none),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      body: Stack(
+        children: [
+          _tabBody(scheme),
+
+          AnimatedBuilder(
+            animation: _drawerController,
+            builder: (context, child) {
+              if (_drawerController.value == 0) {
+                return const SizedBox.shrink();
+              }
+
+              return GestureDetector(
+                onTap: _toggleDrawer,
+                child: Container(
+                  color: Colors.black.withValues(
+                    alpha: 0.3 * _drawerController.value,
+                  ),
+                ),
+              );
+            },
+          ),
+
+          AnimatedBuilder(
+            animation: _drawerController,
+            builder: (context, child) {
+              final offset = (1 - _drawerController.value) * -280;
+
+              return Positioned(
+                left: offset,
+                top: 0,
+                bottom: 0,
+                width: 280,
+                child: Material(
+                  elevation: 10,
+                  borderRadius: const BorderRadius.only(
+                    topRight: Radius.circular(18),
+                    bottomRight: Radius.circular(18),
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(18),
+                        bottomRight: Radius.circular(18),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.18),
+                          blurRadius: 16,
+                          offset: const Offset(3, 0),
+                        ),
+                      ],
+                    ),
+
+                    child: SafeArea(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AnimatedBuilder(
+                                animation: UserProfileStore.instance,
+                                builder: (context, _) {
+                                  final profile =
+                                      UserProfileStore.instance.profile;
+
+                                  final email = profile.email.isEmpty
+                                      ? 'Add Email'
+                                      : profile.email;
+
+                                  final phone = profile.phone.isEmpty
+                                      ? 'Add Phone Number'
+                                      : profile.phone;
+
+                                  return CivicDrawerHeader(
+                                    name: profile.name,
+                                    email: email,
+                                    subtitle: phone,
+                                    role: 'Citizen · CivicPulse',
+                                    imageBytes: profile.imageBytes,
+                                    imageUrl: profile.profileImageUrl,
+                                    avatarRole: profile.role,
+                                    onTap: () {
+                                      setState(() {
+                                        selectedTab = 3;
+                                      });
+
+                                      _toggleDrawer();
+                                    },
+                                  );
+                                },
+                              ),
+
+                              Expanded(
+                                child: ListView(
+                                  padding: EdgeInsets.zero,
+                                  children: [
+                                    const CivicDrawerSectionLabel('Menu'),
+                                    _DrawerTile(
+                                      icon: Icons.home_outlined,
+                                      selected: selectedTab == 0,
+                                      label: 'Home',
+                                      color: scheme.primary,
+                                      onTap: () {
+                                        setState(() {
+                                          selectedTab = 0;
+                                        });
+
+                                        _toggleDrawer();
+                                      },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.add_circle_outline,
+                                      label: 'Report an Issue',
+                                      color: scheme.primary,
+                                      onTap: () {
+                                        _toggleDrawer();
+
+                                        _open(const CategoryScreen());
+                                      },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.assignment_outlined,
+                                      label: 'My Reports',
+                                      selected: selectedTab == 1,
+                                      color: scheme.tertiary,
+                                      onTap: () {
+                                        setState(() {
+                                          selectedTab = 1;
+                                        });
+
+                                        _toggleDrawer();
+                                      },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.search,
+                                      label: 'Search',
+                                      selected: selectedTab == 2,
+                                      color: scheme.secondary,
+                                      onTap: () {
+                                        setState(() {
+                                          selectedTab = 2;
+                                        });
+
+                                        _toggleDrawer();
+                                      },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.person_outline,
+                                      label: 'Profile',
+                                      selected: selectedTab == 3,
+                                      color: scheme.primary,
+                                      onTap: () {
+                                        setState(() {
+                                          selectedTab = 3;
+                                        });
+
+                                        _toggleDrawer();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const CivicDrawerSectionLabel('General'),
+
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Column(
+                                  children: [
+                                    _DrawerTile(
+                                      icon: Icons.settings_outlined,
+                                      label: 'Settings',
+                                      color: scheme.onSurfaceVariant,
+                                      onTap: () {
+                                        _toggleDrawer();
+
+                                        _open(const SettingsScreen());
+                                      },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.help_outline,
+                                      label: 'Help & FAQs',
+                                      color: scheme.onSurfaceVariant,
+                                      onTap: () {
+                                        _toggleDrawer();
+
+                                        _open(const HelpScreen());
+                                      },
+                                    ),
+
+                                    _DrawerTile(
+                                      icon: Icons.logout,
+                                      label: 'Logout',
+                                      color: Colors.red,
+                                      onTap: () => _confirmLogout(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          _open(const CategoryScreen());
+        },
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: const Text(
+          'Report Issue',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+      ),
+
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedTab,
+        onDestinationSelected: (value) {
+          setState(() {
+            selectedTab = value;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment),
+            label: 'My Reports',
+          ),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabBody(ColorScheme scheme) {
+    switch (selectedTab) {
+      case 1:
+        return const MyReportsScreen();
+
+      case 2:
+        return const SearchReportsScreen();
+
+      case 3:
+        return const CitizenProfileScreen();
+    }
+
+    return _buildDashboardBody(scheme);
+  }
+
+  Widget _buildDashboardBody(ColorScheme scheme) {
+    final profile = UserProfileStore.instance.profile;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+      children: [
+        if (_hasStreamError) ...[
+          const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Text(
+              'Unable to load reports. Please check your connection and try again.',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        _WelcomeSection(profile: profile, scheme: scheme),
+
+        const SizedBox(height: 20),
+
+        // Personal Statistics Section
+        Text(
+          'My Reports',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          mainAxisExtent: 136,
+          children: [
+            CivicStatCard(
+              icon: Icons.receipt_long_outlined,
+              label: 'My Total Reports',
+              value: _reports.length.toString(),
+            ),
+
+            CivicStatCard(
+              icon: Icons.pending_outlined,
+              label: 'Pending / Review',
+              value: _countByStatus(const ['Reported', 'Verified']),
+            ),
+
+            // Only after the worker taps Start (status 'In progress').
+            CivicStatCard(
+              icon: Icons.timelapse_outlined,
+              label: 'In Progress',
+              value: _countByStatus(const ['In progress']),
+            ),
+
+            CivicStatCard(
+              icon: Icons.schedule_outlined,
+              label: 'Awaiting Admin Review',
+              value: _countByStatus(const ['Submitted for verification']),
+            ),
+
+            CivicStatCard(
+              icon: Icons.check_circle_outline,
+              label: 'Resolved',
+              value: _countByStatus(const ['Resolved']),
+            ),
+
+            CivicStatCard(
+              icon: Icons.remove_circle_outlined,
+              label: 'Rejected',
+              value: _countByStatus(const ['Rejected']),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        // Public City Statistics Section
+        Text(
+          'City Overview',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        if (_cityStatsError != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              _cityStatsError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12.5),
+            ),
+          ),
+        ] else if (!_isCityStatsLoading && !_cityStatsExists) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'City-wide statistics are not available yet. They update when an admin reviews the dashboard.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+            ),
+          ),
+        ],
+
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          mainAxisExtent: 136,
+          children: [
+            CivicStatCard(
+              icon: Icons.assignment_outlined,
+              label: 'Total Reports',
+              value: _cityStatValue(_cityStats.totalReports.toString()),
+            ),
+
+            CivicStatCard(
+              icon: Icons.schedule_outlined,
+              label: 'Submitted / Pending',
+              value: _cityStatValue(
+                _cityStats.submittedOrPendingCount.toString(),
+              ),
+            ),
+
+            CivicStatCard(
+              icon: Icons.timelapse_outlined,
+              label: 'In Progress',
+              value: _cityStatValue(
+                _cityStats.activeInProgressCount.toString(),
+              ),
+            ),
+
+            CivicStatCard(
+              icon: Icons.check_circle_outline,
+              label: 'Resolved / Solved',
+              value: _cityStatValue(_cityStats.resolvedCount.toString()),
+            ),
+
+            CivicStatCard(
+              icon: Icons.remove_circle_outlined,
+              label: 'Rejected Reports',
+              value: _cityStatValue(_cityStats.rejectedCount.toString()),
+            ),
+
+            CivicStatCard(
+              icon: Icons.analytics_outlined,
+              label: 'Resolution Rate',
+              value: _cityStatValue(_cityStats.formattedResolutionRate),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'My Recent Reports',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+
+            TextButton(
+              onPressed: () => _open(const MyReportsScreen()),
+              child: const Text('View all'),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        if (_reports.isEmpty)
+          _EmptyStateCard(
+            icon: Icons.location_city_outlined,
+            title: 'No reports yet',
+            detail: 'Your submitted reports will show here.',
+            color: scheme.primary,
+          )
+        else
+          ..._reports
+              .take(3)
+              .map(
+                (report) => _ReportListTile(
+                  report: report,
+                  onTap: () {
+                    _open(ReportTrackingScreen(report: report));
+                  },
+                ),
+              ),
+
+        const SizedBox(height: 24),
+
+        Text(
+          'More',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+          ),
+        ),
+
+        Card(
+          elevation: 1,
+          shadowColor: Colors.black.withValues(alpha: 0.05),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: context.palette.border),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: const Text('Incident history'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  _open(const IncidentHistoryScreen());
+                },
+              ),
+
+              const Divider(height: 1),
+
+              ListTile(
+                leading: const Icon(Icons.help_outline),
+                title: const Text('Help and FAQs'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  _open(const HelpScreen());
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _countByStatus(List<String> statuses) => _reports
+      .where((r) => statuses.contains(CityStats.normalizeStatus(r.status)))
+      .length
+      .toString();
+
+  String _cityStatValue(String actualValue) {
+    if (_isCityStatsLoading) return '...';
+    if (_cityStatsError != null || !_cityStatsExists) return '-';
+    return actualValue;
+  }
+
+  void _open(Widget page) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+}
+
+class _WelcomeSection extends StatelessWidget {
+  const _WelcomeSection({required this.profile, required this.scheme});
+
+  final UserProfile profile;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final firstName = profile.name.split(' ').first;
+
+    // Same royal-blue gradient card style the old "Report an Issue"
+    // banner had; the banner itself is gone because the floating
+    // Report Issue button and the drawer tile already cover it.
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [scheme.primary, scheme.secondary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.primary.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: ProfileAvatar.fromProfile(
+              profile,
+              radius: 27,
+              backgroundColor: Colors.white.withValues(alpha: 0.25),
+              foregroundColor: Colors.white,
+            ),
+          ),
+
+          const SizedBox(width: 14),
+
+          Expanded(
+            child: Text(
+              'Good day, $firstName',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyStateCard extends StatelessWidget {
+  const _EmptyStateCard({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    elevation: 1,
+    shadowColor: Colors.black.withValues(alpha: 0.05),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(22),
+      side: BorderSide(color: context.palette.border),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Icon(icon, size: 40, color: color),
+
+          const SizedBox(height: 8),
+
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+
+          const SizedBox(height: 3),
+
+          Text(
+            detail,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DrawerTile extends StatelessWidget {
+  const _DrawerTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return CivicDrawerTile(
+      icon: icon,
+      label: label,
+      onTap: onTap,
+      color: color,
+      selected: selected,
+    );
+  }
+}
+
+/// A statistic card for the dashboard.
+
+/// A city overview statistic card.
+
+/// A list tile for a report in the recent reports list.
+class _ReportListTile extends StatelessWidget {
+  const _ReportListTile({required this.report, required this.onTap});
+
+  final LocalIssueReport report;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.outline),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: colors.primaryContainer,
+          foregroundColor: colors.primary,
+          child: Icon(Icons.report_outlined, color: colors.primary),
+        ),
+
+        title: Text(
+          report.description,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: colors.onSurface),
+        ),
+
+        subtitle: Text(
+          '${report.id} · ${report.address}\n${report.status}',
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12.5),
+        ),
+
+        isThreeLine: true,
+        onTap: onTap,
+      ),
+    );
+  }
+}

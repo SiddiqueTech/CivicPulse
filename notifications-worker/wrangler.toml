@@ -1,0 +1,22 @@
+# Civic Pulse notifications Worker (Cloudflare free plan).
+# Deploy:  npx wrangler deploy
+# Secret:  npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
+#          (paste the full Firebase service-account JSON — never put it here)
+
+name = "civic-pulse-notifications"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Firebase project id (Firebase Console > Project settings > General).
+# NOTE: this MUST be the real id before `npx wrangler deploy` — deploying
+# the placeholder makes every /notify fail with HTTP 500 (this actually
+# happened: no closed-app push was ever sent). Verify after deploy by
+# opening https://civic-pulse-notifications.siddique786.workers.dev/health
+# — it must show "projectConfigured":true,"serviceAccountConfigured":true.
+FIREBASE_PROJECT_ID = "civicpulse-6b316"
+
+# Optional: restrict CORS to a specific origin instead of "*".
+# Mobile app ke liye "*" theek hai kyunki asal security Firebase ID token
+# verification hai, CORS nahi. Agar chahen to uncomment kar dein:
+# ALLOWED_ORIGIN = "https://example.com"

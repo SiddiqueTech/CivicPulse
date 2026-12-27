@@ -1,0 +1,768 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../models/city_stats.dart';
+import '../../models/local_issue_report.dart';
+import '../../services/firestore_service.dart';
+import '../../services/user_profile_store.dart';
+import '../../services/auth_service.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/stat_card.dart';
+import '../../widgets/app_drawer.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/theme_toggle_button.dart';
+import '../auth/login_screen.dart';
+import '../auth/worker_pending_approval_screen.dart';
+import '../shared/app_screens.dart';
+import '../shared/dashboard_return.dart';
+import '../settings/settings_screen.dart';
+import 'assigned_tasks_screen.dart';
+import 'worker_profile_screen.dart';
+import 'worker_task_details_screen.dart';
+
+/// Professional Worker Dashboard connected to Cloud Firestore and Firebase Auth.
+class WorkerDashboardScreen extends StatefulWidget {
+  const WorkerDashboardScreen({super.key});
+
+  @override
+  State<WorkerDashboardScreen> createState() => _WorkerDashboardScreenState();
+}
+
+class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
+  int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    dashboardHomeSignal.addListener(_goHomeTab);
+  }
+
+  void _goHomeTab() {
+    if (mounted && _selectedIndex != 0) {
+      setState(() => _selectedIndex = 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    dashboardHomeSignal.removeListener(_goHomeTab);
+    super.dispose();
+  }
+
+  DateTime _safeDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
+  }
+
+  String? _safeString(dynamic value) {
+    if (value == null) return null;
+    final s = value.toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  Map<String, dynamic> _safeMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return <String, dynamic>{};
+  }
+
+  LocalIssueReport _reportFromDoc(DocumentSnapshot doc) {
+    final data = _safeMap(doc.data());
+    final location = _safeMap(data['location']);
+    final assignedWorkerId =
+        _safeString(data['assignedWorkerId']) ??
+        _safeString(data['assignedTo']);
+
+    return LocalIssueReport(
+      id: _safeString(data['reportId']) ?? doc.id,
+      category: _safeString(data['category']) ?? 'Uncategorized',
+      description: _safeString(data['description']) ?? '',
+      address:
+          _safeString(location['address'] ?? data['address']) ??
+          'Address not available',
+      createdAt: _safeDate(data['createdAt']),
+      status: _safeString(data['status']) ?? 'Reported',
+      assignedTo: assignedWorkerId,
+      assignedWorkerName:
+          _safeString(data['assignedWorkerName']) ??
+          (assignedWorkerId != null ? 'Worker' : null),
+      department: _safeString(data['departmentId'] ?? data['department']),
+      priority: _safeString(data['priority']),
+      completionNote: _safeString(data['completionNote']),
+      completedAt: data['completedAt'] != null
+          ? _safeDate(data['completedAt'])
+          : null,
+      verifiedBy: _safeString(data['verifiedBy']),
+      verifiedAt: data['verifiedAt'] != null
+          ? _safeDate(data['verifiedAt'])
+          : null,
+      rejectionReason: _safeString(data['rejectionReason']),
+      citizenName: _safeString(data['citizenName']),
+      citizenEmail: _safeString(data['citizenEmail']),
+      citizenId: _safeString(data['citizenId']),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = UserProfileStore.instance.profile;
+    final isAuthorized = profile.canAccessWorkerScreens;
+
+    if (!isAuthorized) {
+      // Approval gate: an unapproved Worker never sees the dashboard, even
+      // if this screen is reached directly. The pending screen watches the
+      // account live and enters automatically once Admin approves.
+      return WorkerPendingApprovalScreen(
+        name: profile.name.isNotEmpty ? profile.name : 'CivicPulse Worker',
+        department: profile.department ?? 'Public Works',
+      );
+    }
+
+    final String? userId = FirebaseAuth.instance.currentUser?.uid;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Worker Dashboard'),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+            ),
+            icon: const Icon(Icons.notifications_none),
+          ),
+          const ThemeToggleButton(),
+        ],
+      ),
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            children: [
+              CivicDrawerHeader(
+                name: profile.name,
+                email: profile.email,
+                subtitle: 'Dept: ${profile.department ?? 'Unassigned'}',
+                role: 'Worker · CivicPulse',
+                imageBytes: profile.imageBytes,
+                imageUrl: profile.profileImageUrl,
+                avatarRole: profile.role,
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    const CivicDrawerSectionLabel('Menu'),
+                    CivicDrawerTile(
+                      icon: Icons.dashboard_outlined,
+                      label: 'Dashboard',
+                      selected: _selectedIndex == 0,
+                      onTap: () {
+                        Navigator.pop(context);
+                        setState(() => _selectedIndex = 0);
+                      },
+                    ),
+                    CivicDrawerTile(
+                      icon: Icons.assignment_outlined,
+                      label: 'Assigned Tasks',
+                      selected: _selectedIndex == 1,
+                      onTap: () {
+                        Navigator.pop(context);
+                        setState(() => _selectedIndex = 1);
+                      },
+                    ),
+                    CivicDrawerTile(
+                      icon: Icons.person_outline,
+                      label: 'Worker Profile',
+                      selected: _selectedIndex == 2,
+                      onTap: () {
+                        Navigator.pop(context);
+                        setState(() => _selectedIndex = 2);
+                      },
+                    ),
+                    const CivicDrawerSectionLabel('General'),
+                    CivicDrawerTile(
+                      icon: Icons.settings_outlined,
+                      label: 'Settings',
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SettingsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: CivicDrawerTile(
+                  icon: Icons.logout,
+                  label: 'Logout',
+                  color: Colors.red,
+                  onTap: () {
+                    Navigator.pop(context);
+                    _confirmLogout();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: Builder(
+        builder: (context) {
+          if (_selectedIndex == 1) {
+            return const AssignedTasksScreen(showThemeToggle: false);
+          }
+
+          if (_selectedIndex == 2) {
+            return const WorkerProfileScreen();
+          }
+
+          final dept = profile.department ?? 'Unassigned';
+
+          final workerStream = userId != null
+              ? FirestoreService.instance.getReportsByWorker(userId)
+              : const Stream<QuerySnapshot>.empty();
+
+          return StreamBuilder<QuerySnapshot>(
+            stream: workerStream,
+            builder: (context, workerSnap) {
+              final workerDocs = workerSnap.data?.docs ?? [];
+              final workerTasks = workerDocs.map(_reportFromDoc).toList();
+
+              // Sort in memory by createdAt descending
+              workerTasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+              final myTotal = workerTasks.length;
+              final myAssigned = workerTasks
+                  .where(
+                    (r) => r.status == 'Assigned' || r.status == 'Accepted',
+                  )
+                  .length;
+              final myInProgress = workerTasks
+                  .where((r) => r.status == 'In progress')
+                  .length;
+              final myPendingApproval = workerTasks
+                  .where((r) => r.status == 'Submitted for verification')
+                  .length;
+              final myCompleted = workerTasks
+                  .where((r) => r.status == 'Resolved')
+                  .length;
+
+              return StreamBuilder<DocumentSnapshot>(
+                stream: FirestoreService.instance.getCityStatsStream(),
+                builder: (context, statsSnap) {
+                  final hasStatsError = statsSnap.hasError;
+                  final isStatsLoading =
+                      statsSnap.connectionState == ConnectionState.waiting &&
+                      !statsSnap.hasData;
+                  final cityStats = statsSnap.hasData
+                      ? CityStats.fromFirestore(statsSnap.data!)
+                      : CityStats.empty();
+                  final deptStats = cityStats.statsForDepartment(
+                    profile.departmentId ?? dept,
+                  );
+
+                  String fmtDept(int value) {
+                    if (isStatsLoading) return '...';
+                    if (hasStatsError ||
+                        (statsSnap.hasData && !statsSnap.data!.exists)) {
+                      return '-';
+                    }
+                    return '$value';
+                  }
+
+                  final deptTotal = fmtDept(deptStats.total);
+                  final deptAssigned = fmtDept(deptStats.assigned);
+                  final deptInProgress = fmtDept(deptStats.inProgress);
+                  final deptPendingApproval = fmtDept(
+                    deptStats.submittedForVerification,
+                  );
+                  final deptResolved = fmtDept(deptStats.resolved);
+
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _WelcomeCard(
+                        name: profile.name,
+                        department: dept,
+                        imageBytes: profile.imageBytes,
+                        imageUrl: profile.profileImageUrl,
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Task Overview',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        mainAxisExtent: 136,
+                        children: [
+                          CivicStatCard(
+                            value: '$myTotal',
+                            label: 'My Assigned Tasks',
+                            icon: Icons.assignment_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$myAssigned',
+                            label: 'Pending Tasks',
+                            icon: Icons.pending_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$myInProgress',
+                            label: 'In Progress',
+                            icon: Icons.timelapse_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$myPendingApproval',
+                            label: 'Pending Approval',
+                            icon: Icons.hourglass_bottom_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$myCompleted',
+                            label: 'Completed',
+                            icon: Icons.check_circle_outline,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+
+                      // Department Overview Section
+                      Text(
+                        'Department Overview ($dept)',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        mainAxisExtent: 136,
+                        children: [
+                          CivicStatCard(
+                            value: '$deptTotal',
+                            label: 'Dept. Total Issues',
+                            icon: Icons.assignment_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$deptAssigned',
+                            label: 'Dept. Assigned',
+                            icon: Icons.pending_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$deptInProgress',
+                            label: 'Dept. In Progress',
+                            icon: Icons.timelapse_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$deptPendingApproval',
+                            label: 'Dept. Pending Approval',
+                            icon: Icons.hourglass_bottom_outlined,
+                          ),
+                          CivicStatCard(
+                            value: '$deptResolved',
+                            label: 'Dept. Resolved',
+                            icon: Icons.check_circle_outline,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+
+                      // My Assigned Tasks Section
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'My Assigned Tasks',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: context.palette.textPrimary,
+                                  ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AssignedTasksScreen(),
+                              ),
+                            ),
+                            child: const Text('View all'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (workerTasks.isEmpty)
+                        _EmptyStateCard(
+                          icon: Icons.task_alt,
+                          title: 'No assigned tasks',
+                          detail:
+                              'Verified reports assigned to you will appear here.',
+                          color: context.palette.primary,
+                        )
+                      else
+                        Column(
+                          children: workerTasks
+                              .take(4)
+                              .map((r) => _RecentTaskCard(report: r))
+                              .toList(),
+                        ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Quick Actions',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: context.palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _ActionTile(
+                              icon: Icons.assignment_outlined,
+                              label: 'Assigned Tasks',
+                              color: context.palette.primary,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AssignedTasksScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _ActionTile(
+                              icon: Icons.notifications_outlined,
+                              label: 'Notifications',
+                              color: context.palette.primary,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const NotificationsScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Dashboard',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment),
+            label: 'Tasks',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+    if (shouldLogout == true && mounted) {
+      await AuthService.instance.logout();
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    }
+  }
+}
+
+class _WelcomeCard extends StatelessWidget {
+  final String name;
+  final String department;
+  final Uint8List? imageBytes;
+  final String? imageUrl;
+
+  const _WelcomeCard({
+    required this.name,
+    required this.department,
+    this.imageBytes,
+    this.imageUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final firstName = name.split(' ').first;
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [colors.primary, colors.accent],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: colors.primary.withValues(alpha: 0.28),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            ProfileAvatar(
+              name: name,
+              role: 'Worker',
+              imageBytes: imageBytes,
+              imageUrl: imageUrl,
+              radius: 34,
+              backgroundColor: Colors.white.withValues(alpha: 0.25),
+              foregroundColor: Colors.white,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Good day, $firstName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Department: $department',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentTaskCard extends StatelessWidget {
+  final LocalIssueReport report;
+
+  const _RecentTaskCard({required this.report});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: colors.primaryContainer,
+          child: Icon(Icons.report_outlined, color: colors.primary, size: 20),
+        ),
+        title: Text(
+          report.description,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${report.id} · ${report.category}\n${report.address}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: _statusColor(
+                  context,
+                  report.status,
+                ).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: _statusColor(
+                    context,
+                    report.status,
+                  ).withValues(alpha: 0.4),
+                  width: 1,
+                ),
+              ),
+              child: Text(
+                report.status,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: _statusColor(context, report.status),
+                ),
+              ),
+            ),
+          ],
+        ),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => WorkerTaskDetailsScreen(report: report),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _statusColor(BuildContext context, String status) =>
+      context.palette.statusColor(status);
+}
+
+class _ActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 28),
+            const SizedBox(height: 10),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: context.palette.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _EmptyStateCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String detail;
+  final Color color;
+
+  const _EmptyStateCard({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 44, color: color),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: context.palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
+}

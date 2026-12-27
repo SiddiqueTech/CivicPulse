@@ -1,0 +1,535 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ============ Helper functions ============
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Email/password users must verify their email. Facebook/Google users
+    // authenticated through their provider; Firebase may report
+    // email_verified=false for them (notably Facebook), so the provider
+    // itself counts as verification.
+    function isVerified() {
+      return isSignedIn()
+        && (request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider
+            in ['facebook.com', 'google.com']);
+    }
+
+    function callerUid() {
+      return request.auth.uid;
+    }
+
+    function callerProfileExists() {
+      return exists(
+        /databases/$(database)/documents/users/$(callerUid())
+      );
+    }
+
+    function callerProfile() {
+      return get(
+        /databases/$(database)/documents/users/$(callerUid())
+      ).data;
+    }
+
+    function isAdmin() {
+      return isVerified()
+        && callerProfileExists()
+        && callerProfile().role == 'Admin'
+        && callerProfile().adminAuthorized == true;
+    }
+
+    // A Worker counts as approved only after Admin approval
+    // (workerApproved == true / status Active or Approved). Explicit
+    // Pending or Rejected workers get no task/report access. A legacy
+    // worker document with NEITHER approval field is treated as approved
+    // so long-standing workers are not trapped; every current signup
+    // writes both fields, so new workers are always held until approval.
+    function isApprovedWorker() {
+      return isVerified()
+        && callerProfileExists()
+        && callerProfile().role == 'Worker'
+        && callerProfile().get('status', '') != 'Rejected'
+        && callerProfile().get('status', '') != 'rejected'
+        && (
+          callerProfile().get('workerApproved', false) == true
+          || callerProfile().get('status', '') in
+            ['Active', 'Approved', 'active', 'approved']
+          || (
+            !('workerApproved' in callerProfile())
+            && !('status' in callerProfile())
+          )
+        );
+    }
+
+    // Profile photo (v16) is compressed base64 on the user document,
+    // capped by the app at 150 KB (~200k base64 chars). The field is
+    // deliberately NOT in protectedProfileFields(), so owners can
+    // update/remove their own photo; this only bounds its size so a
+    // profile document can never be bloated past Firestore limits.
+    // profileImageUrl (social provider photo) is bounded likewise.
+    function validProfilePhoto(data) {
+      return (
+        !('profileImageBase64' in data)
+        || data.profileImageBase64 == null
+        || (
+          data.profileImageBase64 is string
+          && data.profileImageBase64.size() < 210000
+        )
+      ) && (
+        !('profileImageUrl' in data)
+        || data.profileImageUrl == null
+        || (
+          data.profileImageUrl is string
+          && data.profileImageUrl.size() < 2048
+        )
+      );
+    }
+
+    function protectedProfileFields() {
+      return [
+        'role',
+        'adminAuthorized',
+        'workerApproved',
+        'status',
+        'uid',
+        // Only the notification server sets this true and only the
+        // rejected-worker re-apply transition below resets it, so a
+        // pending worker cannot spam Admins by resetting it manually.
+        'registrationAdminNotified'
+      ];
+    }
+
+    // A department a worker may (re-)apply to: either the live
+    // Firestore document exists, or it is a built-in and seeding has
+    // not happened yet (Admin has not opened Departments once), in
+    // which case the app's built-in fallback list is in use. Once
+    // seeded, a deleted built-in no longer qualifies.
+    function departmentExistsForApply(departmentId) {
+      return departmentId is string
+        && (
+          exists(
+            /databases/$(database)/documents/departments/$(departmentId)
+          )
+          || (
+            departmentId in [
+              'water', 'electricity', 'sanitation',
+              'roads', 'gas', 'public_safety'
+            ]
+            && !exists(
+              /databases/$(database)/documents/departments/_seed
+            )
+          )
+        );
+    }
+
+    // Rejected Worker re-apply (v21): the ONLY self-service way to
+    // touch protected approval fields, and only Rejected -> Pending
+    // with workerApproved forced false. Role/email/uid cannot change,
+    // so self-approval and role switching are impossible.
+    function isWorkerReapply() {
+      return isSignedIn()
+        && resource.data.role == 'Worker'
+        && resource.data.get('status', '') in ['Rejected', 'rejected']
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.workerApproved == false
+        && request.resource.data.isActive == false
+        && request.resource.data.registrationAdminNotified == false
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly([
+            'name', 'phone',
+            'department', 'departmentId', 'departmentName',
+            'status', 'workerApproved', 'isActive',
+            'registrationAdminNotified', 'reappliedAt', 'updatedAt'
+          ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() < 120
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 10
+        && request.resource.data.phone.size() < 32
+        && request.resource.data.departmentName is string
+        && request.resource.data.departmentName.size() > 0
+        && request.resource.data.departmentName.size() < 120
+        && departmentExistsForApply(request.resource.data.departmentId)
+        && validProfilePhoto(request.resource.data);
+    }
+
+    function workerEditableReportFields() {
+      return [
+        'status',
+        'updatedAt',
+        // Decline flow: worker clears the assignment so the report
+        // returns to the admin queue for reassignment.
+        'assignedWorkerId',
+        'assignedWorkerName',
+        'declineReason',
+        'lastDeclinedBy',
+        'lastDeclinedAt'
+      ];
+    }
+
+    // Workers can only move reports through these transitions.
+    // Note: declining is Assigned -> Verified with the assignment cleared;
+    // a worker can never terminally reject a citizen's report.
+    function isValidWorkerStatusTransition(before, after) {
+      return before.status is string
+        && after.status is string
+        && (
+          (before.status == 'Assigned'
+            && after.status == 'Accepted')
+          ||
+          (before.status == 'Assigned'
+            && after.status == 'Verified'
+            && after.assignedWorkerId == null)
+          ||
+          (before.status == 'Accepted'
+            && after.status == 'In progress')
+          ||
+          (before.status == 'Accepted'
+            && after.status == 'Submitted for verification')
+          ||
+          (before.status == 'In progress'
+            && after.status == 'Submitted for verification')
+        );
+    }
+
+    // Valid report-history transitions (mirrors the app workflow).
+    function isValidHistoryTransition(oldStatus, newStatus) {
+      return (oldStatus == 'Reported'
+          && newStatus in ['Verified', 'Rejected'])
+        || (oldStatus == 'Verified'
+          && newStatus in ['Assigned', 'Rejected'])
+        || (oldStatus == 'Assigned'
+          && newStatus in ['Accepted', 'Verified', 'Rejected'])
+        || (oldStatus == 'Accepted'
+          && newStatus in ['In progress', 'Submitted for verification', 'Rejected'])
+        || (oldStatus == 'In progress'
+          && newStatus in ['Submitted for verification', 'Rejected'])
+        || (oldStatus == 'Submitted for verification'
+          && newStatus in ['Resolved', 'In progress', 'Rejected']);
+    }
+
+    function isReportParticipant(reportData) {
+      return reportData.citizenId == callerUid()
+        || isAdmin()
+        || (
+          isApprovedWorker()
+          && reportData.assignedWorkerId == callerUid()
+        );
+    }
+
+    function isHistoryCreator(reportData) {
+      return isAdmin()
+        || (
+          isApprovedWorker()
+          && reportData.assignedWorkerId == callerUid()
+        );
+    }
+
+    // ============ Users collection ============
+
+    match /users/{uid} {
+
+      // Read own profile or read other profiles as admin.
+      allow read: if isSignedIn()
+        && (
+          request.auth.uid == uid
+          || (
+            callerProfileExists()
+            && isAdmin()
+          )
+        );
+
+      // Self-registration: Citizen or Worker only.
+      // Admin privileges cannot be granted through signup.
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['Citizen', 'Worker']
+        && request.resource.data.get('adminAuthorized', false) == false
+        && request.resource.data.get('workerApproved', false) == false
+        && validProfilePhoto(request.resource.data);
+
+      // Admin can provision profiles.
+      allow create: if isAdmin()
+        && validProfilePhoto(request.resource.data);
+
+      // Users can update their own non-protected profile fields.
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(protectedProfileFields())
+        && validProfilePhoto(request.resource.data);
+
+      // Rejected Worker applying again (see isWorkerReapply).
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && isWorkerReapply();
+
+      // Admin can update profiles.
+      allow update: if isAdmin()
+        && request.resource.data.uid == resource.data.uid
+        && validProfilePhoto(request.resource.data);
+
+      // Only admin can delete profiles.
+      allow delete: if isAdmin();
+    }
+
+    // ============ Departments collection ============
+
+    match /departments/{departmentId} {
+      // Department names/descriptions are not private, and email
+      // signup chooses a department BEFORE the account exists, so
+      // reads are public. Writes are Admin-only: add, rename, delete
+      // and the one-time seed all go through an authorized Admin.
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && (
+          departmentId == '_seed'
+          || (
+            request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() < 120
+            && request.resource.data.get('description', '') is string
+            && request.resource.data.get('description', '').size() < 500
+          )
+        );
+      allow delete: if isAdmin() && departmentId != '_seed';
+    }
+
+    // ============ Reports collection ============
+
+    match /reports/{reportId} {
+
+      // Citizens read their own reports.
+      // Workers read assigned reports.
+      // Admins read all reports.
+      allow read: if isVerified()
+        && (
+          resource.data.citizenId == callerUid()
+          || isAdmin()
+          || (
+            isApprovedWorker()
+            && resource.data.assignedWorkerId == callerUid()
+          )
+        );
+
+      // Only verified Citizens can create their own reports.
+      allow create: if isVerified()
+        && callerProfileExists()
+        && callerProfile().role == 'Citizen'
+        && request.resource.data.citizenId == callerUid()
+        && request.resource.data.status == 'Reported'
+        && request.resource.data.assignedWorkerId == null;
+
+      // Admin can update reports.
+      // Assigned approved workers can update workflow fields only.
+      allow update: if isVerified()
+        && (
+          isAdmin()
+          || (
+            isApprovedWorker()
+            && resource.data.assignedWorkerId == callerUid()
+            && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(workerEditableReportFields())
+            && isValidWorkerStatusTransition(
+              resource.data,
+              request.resource.data
+            )
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ============ Assignments collection ============
+
+    match /assignments/{assignmentId} {
+
+      // Approved workers read their own assignments; admins read all.
+      // A pending/rejected worker cannot read tasks before approval.
+      allow read: if isVerified()
+        && (
+          (
+            isApprovedWorker()
+            && resource.data.workerId == callerUid()
+          )
+          || isAdmin()
+        );
+
+      // Only admins create assignments. The assigned worker may only mark
+      // their own assignment as Declined (status/updatedAt/declineReason).
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (
+          isApprovedWorker()
+          && resource.data.workerId == callerUid()
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['status', 'updatedAt', 'declineReason'])
+          && request.resource.data.status == 'Declined'
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ============ Notifications collection ============
+
+    match /notifications/{notificationId} {
+
+      // Read own notifications or admin notifications.
+      allow read: if isVerified()
+        && (
+          resource.data.recipientUid == callerUid()
+          || isAdmin()
+        );
+
+      // Admin can notify any user. Other users can create notifications
+      // for themselves, and the assigned approved worker can notify the
+      // citizen who owns the related report about a status change.
+      allow create: if isVerified()
+        && (
+          isAdmin()
+          || request.resource.data.recipientUid == callerUid()
+          || (
+            isApprovedWorker()
+            && request.resource.data.relatedReportId is string
+            && exists(
+              /databases/$(database)/documents/reports/$(request.resource.data.relatedReportId)
+            )
+            && get(
+              /databases/$(database)/documents/reports/$(request.resource.data.relatedReportId)
+            ).data.assignedWorkerId == callerUid()
+            && request.resource.data.recipientUid == get(
+              /databases/$(database)/documents/reports/$(request.resource.data.relatedReportId)
+            ).data.citizenId
+            && request.resource.data.type in [
+              'status_changed',
+              'work_submitted',
+              'report_resolved',
+              'report_rejected'
+            ]
+          )
+        );
+
+      // Only isRead can be changed by recipient or admin.
+      allow update: if isVerified()
+        && (
+          resource.data.recipientUid == callerUid()
+          || isAdmin()
+        )
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead is bool;
+
+      allow delete: if isAdmin();
+    }
+
+    // ============ Report history collection ============
+
+    match /report_history/{historyId} {
+
+      // Read history only if the caller can access its report.
+      allow read: if isVerified()
+        && exists(
+          /databases/$(database)/documents/reports/$(resource.data.reportId)
+        )
+        && isReportParticipant(
+          get(
+            /databases/$(database)/documents/reports/$(resource.data.reportId)
+          ).data
+        );
+
+      // Only admin or assigned approved worker can create history.
+      allow create: if isVerified()
+        && request.resource.data.changedByUid == callerUid()
+        && request.resource.data.reportId is string
+        && request.resource.data.changedByUid is string
+        && request.resource.data.oldStatus is string
+        && request.resource.data.newStatus is string
+        && request.resource.data.oldStatus in [
+          'Reported',
+          'Verified',
+          'Assigned',
+          'Accepted',
+          'In progress',
+          'Submitted for verification',
+          'Resolved',
+          'Rejected'
+        ]
+        && request.resource.data.newStatus in [
+          'Reported',
+          'Verified',
+          'Assigned',
+          'Accepted',
+          'In progress',
+          'Submitted for verification',
+          'Resolved',
+          'Rejected'
+        ]
+        && exists(
+          /databases/$(database)/documents/reports/$(request.resource.data.reportId)
+        )
+        && isHistoryCreator(
+          get(
+            /databases/$(database)/documents/reports/$(request.resource.data.reportId)
+          ).data
+        )
+        && isValidHistoryTransition(
+          request.resource.data.oldStatus,
+          request.resource.data.newStatus
+        )
+        && (
+          isAdmin()
+          // For worker history, the report must currently be at the old
+          // status (history is written in the same transaction as the
+          // status change, so rules still see the pre-transaction doc),
+          // except decline where the assignment has just been cleared.
+          || get(
+            /databases/$(database)/documents/reports/$(request.resource.data.reportId)
+          ).data.status == request.resource.data.oldStatus
+        );
+
+      // Only admins can update or delete history.
+      allow update, delete: if isAdmin();
+    }
+
+    // ============ Aggregated city statistics ============
+    // Written only by authorized admins (or Admin SDK scripts).
+    // Contains aggregate counts only - no personal or private report data.
+
+    match /city_stats/{statId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ============ Critical alerts (Smart Critical Detection) ============
+    // Created/updated only by the free Cloudflare Worker using the
+    // service account (which bypasses rules) when a new report
+    // completes a critical cluster. Admins read them and may
+    // acknowledge/resolve; citizens and workers never see them.
+
+    match /critical_alerts/{alertId} {
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in
+          ['active', 'acknowledged', 'resolved'];
+      allow create, delete: if false;
+    }
+
+    // ============ Deny everything else ============
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
