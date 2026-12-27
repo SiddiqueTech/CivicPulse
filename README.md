@@ -1,109 +1,184 @@
-# CivicPulse
+<div align="center">
 
-CivicPulse is a Flutter community issue reporting semester project. The checked-in app currently provides a demo onboarding/authentication flow and a citizen report submission flow. It does not have a connected backend or persistent report store.
+<img src="assets/Logo.jpeg" alt="Civic Pulse logo" width="140" />
 
-## Run
+# Civic Pulse
 
-From this directory, run `flutter pub get`, then `flutter run`. The project uses the Flutter SDK constraint declared in `pubspec.yaml` (`^3.12.2`).
+**Report civic issues. Track progress. Build a better community.**
 
-## Current project structure
+![Flutter](https://img.shields.io/badge/Flutter-Android-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-Language-0175C2?logo=dart&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)
+![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-216%20passing-brightgreen)
+
+</div>
+
+Civic Pulse is a mobile app for reporting and solving city problems. Citizens report issues like water supply, electricity, gas, sanitation, road damage and street lights with a photo and location. An admin verifies each report and assigns a worker, the worker updates progress and submits the completed work, and the citizen tracks everything live until the issue is resolved.
+
+A smart detection system also watches for many reports coming from the same area in a short time and alerts the admin about a possible **Critical Zone**, so serious problems get attention early.
+
+## How it works
+
+```text
+Citizen reports an issue
+        |
+Admin verifies the report
+        |
+Admin assigns a worker
+        |
+Worker accepts and starts the work
+        |
+Worker submits completed work
+        |
+Admin verifies and marks it Resolved
+```
+
+Report statuses: `Reported -> Verified -> Assigned -> Accepted -> In Progress -> Submitted for Verification -> Resolved`
+
+If a report is not valid, the admin can reject it with a reason. If a worker cannot take a task, the report goes back to the admin for reassignment.
+
+## Features
+
+### Citizen
+
+- Sign up with email, Google or Facebook
+- Report an issue in 9 categories: Water Supply, Electricity, Gas, Sanitation, Road Maintenance, Street Lights, Drainage, Public Property and Other
+- Add a photo from the camera or gallery
+- Pick the location on a map or use GPS
+- Track report status live, view incident history and city overview
+- Get notifications on every status change
+- Add and change a profile photo
+
+### Admin
+
+- Dashboard with live counts (In Progress is counted only after the worker presses Start)
+- Verify reports and assign workers in one flow, with an "Assign Later" option
+- Search and filter all incidents by status, category, priority and department
+- Approve or reject new worker registrations
+- Manage departments — add, rename and delete with safety checks
+- Statistics screen with status, category and department breakdowns
+- Critical Zone alerts with map, risk score and a suggested worker
+- Duplicate report review
+
+### Worker
+
+- Registration stays in "Approval Pending" until the admin approves it
+- Rejected workers can apply again from the same account
+- See assigned tasks, accept or decline, start work and update progress
+- Submit completed work for admin verification
+- Get notified about new assignments and approvals
+
+## Smart Critical Detection
+
+When several reports come from the same area, the system checks them automatically:
+
+- Reports within a **500 metre** radius and a **2 hour** window are grouped together
+- A **risk score from 0 to 100** is calculated from the number of reports, category severity, number of different citizens, recent growth and same-category concentration
+- If the score crosses the threshold, the admin gets a Critical Zone alert with the cluster on a map and a suggested worker from the matching department
+- The admin always makes the final decision — the system only suggests, it never assigns work by itself
+
+This is an explainable rule-based detection system, not a trained machine learning model. It can be upgraded to a real ML model later when enough report data is available.
+
+## Notifications
+
+Every important step sends a notification — new report, verification, assignment, work started, work submitted, resolution, worker approval and Critical Zone alerts.
+
+Push delivery uses **Firebase Cloud Messaging (FCM)**, which is free. Sending notifications needs a trusted server, and Firebase Cloud Functions require a paid plan, so this project uses a small free **Cloudflare Worker** as its notification server. The app informs the Worker about an event, the Worker checks who should be notified, and FCM delivers the push — even when the app is closed. The whole setup runs on free tiers.
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| App | Flutter + Dart, Material 3 |
+| Authentication | Firebase Authentication (Email, Google, Facebook) |
+| Database | Cloud Firestore with real-time streams |
+| Push notifications | Firebase Cloud Messaging + Cloudflare Worker |
+| Maps | flutter_map with OpenStreetMap tiles (free, no API key) |
+| Location | geolocator (GPS + permissions) |
+| Photos | image_picker (camera and gallery) |
+| Local settings | shared_preferences (theme, onboarding) |
+| State management | setState + Firestore streams |
+
+Main packages: `firebase_core`, `firebase_auth`, `cloud_firestore`, `firebase_messaging`, `google_sign_in`, `flutter_facebook_auth`, `flutter_map`, `latlong2`, `geolocator`, `image_picker`, `flutter_local_notifications`, `http`, `shared_preferences`.
+
+## Architecture
+
+```text
+Flutter app (Citizen / Admin / Worker)
+        |
+        |-- Firebase Authentication  -> login and signup
+        |-- Cloud Firestore          -> reports, users, departments, notifications
+        |
+        |-- Cloudflare Worker        -> notification decisions + critical detection
+                    |
+                    |-- Firebase Cloud Messaging -> push to phones
+```
+
+Data access is protected by Firestore security rules: a citizen can only see their own reports, a worker only sees assigned tasks, and the admin sees everything. These checks run on the server, not just in the app.
+
+## Project structure
 
 ```text
 lib/
-  app.dart
-  main.dart
-  models/issue_report_draft.dart, local_issue_report.dart
-  services/demo_civic_store.dart
-  screens/
-    auth/       splash, onboarding, login, signup, OTP, password reset, worker approval
-    citizen/    dashboard, categories, report flow
-    worker/     task list, task details, status, completion, profile
-    admin/      reports, verification, assignment, duplicate review, analytics
-    shared/     reports, tracking, search, notifications, profile, help, support, about
-    settings/   theme settings
-  theme/        app_theme.dart, theme_controller.dart
-  widgets/      brand mark/logo, primary button
-test/widget_test.dart
+  screens/     auth, citizen, admin, worker and shared screens
+  services/    Firebase, notifications, critical detection
+  models/      data models
+  widgets/     reusable UI components
+  theme/       app colors and light/dark theme
+notifications-worker/   Cloudflare Worker (notification server)
+firestore.rules         database security rules
+test/                   automated tests
 ```
 
-## Confirmed screen inventory
+## Screenshots
 
-Status: **Implemented (local demo)** means the screen/action is in the app and uses temporary in-memory state where applicable. **Existing; needs service** means the original UI/flow remains but its real integration is not configured. **Not implemented** means no corresponding screen exists.
+Screenshots will be added here soon.
 
-### Authentication and onboarding
+## Getting started
 
-| # | Screen | Status |
-|---|---|---|
-| 1 | Splash | Implemented (local demo) |
-| 2 | Onboarding / Welcome | Implemented (three onboarding pages) |
-| 3 | Login | Existing; needs authentication service |
-| 4 | Signup / Registration | Existing; Citizen and Worker only, Worker requires approval |
-| 5 | OTP Verification | Existing; needs OTP service |
-| 6 | Forgot Password | Implemented (form; no email delivery) |
-| 7 | Reset Password | Implemented (form; no account change without identity service) |
+You need Flutter installed and your own Firebase project.
 
-### Citizen module
+1. Clone the repository and install packages:
 
-| # | Screen | Status |
-|---|---|---|
-| 8 | Citizen Dashboard | Implemented (live local session counts and reports) |
-| 9 | Issue Categories | Implemented (compact three-column grid) |
-| 10 | Report Issue Details | Existing; validated demo form |
-| 11 | Add Photo / Evidence | Existing; camera/gallery service needed |
-| 12 | Select / Confirm Location | Existing; GPS/map service needed |
-| 13 | Review and Submit Report | Implemented (local demo submission) |
-| 14 | Report Submission Success | Implemented (session-local report ID) |
-| 15 | My Reports | Implemented (reports submitted in current app session) |
-| 16 | Report Details / Status Tracking | Implemented (local status timeline) |
-| 17 | Notifications | Implemented (local report status summaries) |
-| 18 | Incident History | Implemented (resolved reports filter) |
-| 19 | Citizen Profile / Settings Entry | Implemented (demo profile and settings/help links) |
+   ```bash
+   flutter pub get
+   ```
 
-### Worker module
+2. Create a Firebase project, enable **Authentication** (Email/Password, Google, Facebook) and **Cloud Firestore**, and add your own Firebase configuration files to the app.
+3. Publish the security rules from `firestore.rules` in the Firebase Console.
+4. Deploy the notification server from the `notifications-worker/` folder using Wrangler, and set its secrets in Cloudflare (never commit secrets to the repository).
+5. Run the app:
 
-| # | Screen | Status |
-|---|---|---|
-| 20 | Worker Dashboard | Implemented (local demo; authorized account service needed) |
-| 21 | Assigned Tasks | Implemented (local assigned-report list) |
-| 22 | Task Details | Implemented |
-| 23 | Accept or Reject Task | Implemented (local workflow) |
-| 24 | Update Task Status | Implemented (local workflow) |
-| 25 | Before/After Photos and Completion Details | Completion note implemented; photo service needed |
-| 26 | Submit Completion for Admin Verification | Implemented (local status transition) |
-| 27 | Worker Profile / Task History | Profile screen implemented; account history service needed |
+   ```bash
+   flutter run
+   ```
 
-### Admin module
+6. Build a release APK:
 
-| # | Screen | Status |
-|---|---|---|
-| 28 | Admin Dashboard | Implemented (local demo screens; admin authorization service needed) |
-| 29 | All Reported Incidents | Implemented (local reports) |
-| 30 | Incident Details | Implemented |
-| 31 | Verify or Reject Report | Implemented (local workflow) |
-| 32 | Duplicate Incident Review / Aggregation | Candidate review implemented; exact category/address only, no merge |
-| 33 | Department and Category Management | Department list implemented; persistent editing service needed |
-| 34 | Worker Management | Information screen; approval/account management service needed |
-| 35 | Assign Incident to Worker | Implemented (local assignment) |
-| 36 | Monitor Work Progress | Implemented (local statuses) |
-| 37 | Verify Completed Work | Implemented (local resolution transition) |
-| 38 | Analytics and Reports | Implemented (session-local counts) |
-| 39 | Admin Profile / Settings | Profile information screen; authorized profile service needed |
+   ```bash
+   flutter build apk --release
+   ```
 
-### Shared screens
+## Testing
 
-| # | Screen | Status |
-|---|---|---|
-| 40 | Global Search and Filters | Implemented (local report search/status filters) |
-| 41 | Help / Frequently Asked Questions | Implemented |
-| 42 | Contact / Support | Implemented (validated local form; no delivery service) |
-| 43 | Application Settings / Theme | Implemented (one-click Light/Dark toggle) |
-| 44 | About CivicPulse | Implemented |
+The project has **216 automated Flutter tests** covering screens, report flows, filters, critical detection scoring and notification logic, plus tests for the Cloudflare Worker.
 
-## Integration limits
+```bash
+flutter test
+flutter analyze
+```
 
-- Login and OTP are local demo navigation. No identity provider, OTP delivery, or authenticated role authorization is configured.
-- Worker signup asks for a department and ends at a pending-approval screen. Demo worker/admin pages are included in source, but access must be connected to trusted authorization before release.
-- No admin account can be authorized by this app. Admin and worker operation screens are local demo previews and are not securely routed from login.
-- Reports are held in memory only for the current app process; they are not persisted after app restart or sent to a city service.
-- Photo selection and GPS/maps are not configured. The current photo and location screens explicitly present demo behavior.
-- The theme switches immediately using the single toggle in each screen's app bar (moon in Light Mode, sun in Dark Mode) and is restored after app restart through `shared_preferences`.
+## Future work
+
+- Save report photos to cloud storage
+- Train a real ML model for critical detection when enough data is available
+- iOS version
+- One account with both Citizen and Worker roles, with a block on assigning your own report to yourself
+
+## Developer
+
+**Muhammad Siddique**
+BS Software Engineering, COMSATS University Islamabad, Sahiwal Campus
+
+Contact: siddique.se.dev@gmail.com
